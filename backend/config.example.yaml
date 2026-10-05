@@ -1,0 +1,16 @@
+env: dev
+server:
+  host: localhost
+  port: 8080
+database:
+  host: localhost
+  port: 5432
+  name: subscriptions
+  username: postgres
+  password: password
+  sslmode: disable
+  max_conns: 10
+  min_conns: 0
+  max_conn_lifetime: 30m
+logging:
+  level: info
