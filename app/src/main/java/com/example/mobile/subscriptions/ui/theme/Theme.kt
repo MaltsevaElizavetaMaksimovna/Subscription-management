@@ -12,9 +12,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = LegendaryYellowColor,
+    onPrimary = MarkedTextColor,
+    primaryContainer = LegendaryColorContainer,
+    onPrimaryContainer = LegendaryYellowColor,
+
+    secondary = ElementBackgroundColor,
+    onSecondary = UnmarkedTextColor,
+
+    tertiary = SuccessTextColor,
+    onTertiary = NormalTextColor,
+    tertiaryContainer = SuccessContainerBackgroundColor,
+    onTertiaryContainer = SuccessTextColor,
+
+    surface = ComponentBackgroundColor,
+    onSurface = NormalTextColor,
+    surfaceVariant = ElementBackgroundColor,
+    onSurfaceVariant = UnmarkedTextColor,
+
+    error = WarningTextColor,
+    onError = NormalTextColor,
+    errorContainer = WarningContainerBackgroundColor,
+    onErrorContainer = WarningTextColor,
+
+    outline = ElementBackgroundColor,
+    outlineVariant = SlidingWindowsBackgroundColor
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -35,23 +57,10 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun SubscriptionsTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = DarkColorScheme,
         typography = Typography,
         content = content
     )
