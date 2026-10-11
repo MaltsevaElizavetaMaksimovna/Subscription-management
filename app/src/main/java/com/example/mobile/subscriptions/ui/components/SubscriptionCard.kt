@@ -1,5 +1,7 @@
 package com.example.mobile.subscriptions.ui.components
 
+import android.icu.util.Currency
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,8 +16,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.RemoveRedEye
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,8 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -41,9 +47,12 @@ fun SubscriptionCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 14.dp)
+            .padding(horizontal = 14.dp, vertical = 5.dp)
             .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -54,15 +63,15 @@ fun SubscriptionCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
+                        shape = RoundedCornerShape(9999.dp),
+                        color = MaterialTheme.colorScheme.secondary
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = subscription.merchant_name.first().toString(),
+                                text = subscription.merchant_name.take(2).uppercase(),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -71,15 +80,16 @@ fun SubscriptionCard(
                     Text(
                         text = subscription.merchant_name,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 Text(
-                    text = "${subscription.amount.toInt()} ${subscription.currency}",
+                    text = "${subscription.amount.toInt()} ${formatCurrency(subscription.currency)}",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
 
@@ -97,7 +107,7 @@ fun SubscriptionCard(
                 Text(
                     text = formatCadence(subscription.cadence),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSecondary
                 )
             }
 
@@ -109,9 +119,9 @@ fun SubscriptionCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Следующее списание: ${subscription.next_expected_date.dayOfMonth} ${subscription.next_expected_date.month}",
+                    text = "Следующее списание: ${subscription.next_expected_date.dayOfMonth} ${formatNextMonth(subscription.next_expected_date.month.toString())}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSecondary
                 )
             }
         }
@@ -120,26 +130,58 @@ fun SubscriptionCard(
 
 private fun formatCadence(cadence: Cadence): String {
     return when (cadence) {
-        Cadence.WEEKLY -> "Еженедельно"
-        Cadence.MONTHLY -> "Ежемесячно"
-        Cadence.ANNUAL -> "Ежегодно"
+        Cadence.WEEKLY -> "еженедельно"
+        Cadence.MONTHLY -> "ежемесячно"
+        Cadence.ANNUAL -> "ежегодно"
+    }
+}
+
+private fun formatNextMonth(month: String): String {
+    return when (month.lowercase()) {
+        "january" -> "янв"
+        "february" -> "фев"
+        "march" -> "мар"
+        "may" -> "май"
+        "april" -> "апр"
+        "june" -> "июнь"
+        "july" -> "июль"
+        "august" -> "авг"
+        "september" -> "сен"
+        "october" -> "окт"
+        "november" -> "ноя"
+        else -> "дек"
+    }
+}
+
+private fun formatCurrency(currency: String): String {
+    return when (currency.uppercase()) {
+        "RUB" -> "₽"
+        "USD" -> "$"
+        "EUR" -> "€"
+        "GBP" -> "£"
+        "KZT" -> "₸"
+        "CNY" -> "¥"
+        "TRY" -> "₺"
+        "INR" -> "₹"
+        else -> currency.uppercase()
     }
 }
 
 @Composable
 private fun StatusBadge(status: SubscriptionStatus) {
     val (color, text, icon) = when (status) {
-        SubscriptionStatus.PAID -> Triple(Color(0xFF22A06B), "Оплачено", Icons.Default.CheckCircle)
-        SubscriptionStatus.UPCOMING -> Triple(Color(0xFF757575), "Впереди", Icons.Default.Warning)
-        SubscriptionStatus.TRIAL -> Triple(Color(0xFFFFB300), "Триал", Icons.Default.Warning)
-        SubscriptionStatus.REJECTED -> Triple(Color(0xFFD32F2F), "Отклонено", Icons.Default.Warning)
-        SubscriptionStatus.HIDDEN -> Triple(Color.Gray, "Скрыто", Icons.Default.Warning)
-        SubscriptionStatus.SKIPPED -> Triple(Color(0xFFD32F2F), "Пропущено", Icons.Default.Warning)
+        SubscriptionStatus.PAID -> Triple(MaterialTheme.colorScheme.tertiary, "Оплачено", Icons.Filled.CheckCircle)
+        SubscriptionStatus.UPCOMING -> Triple(MaterialTheme.colorScheme.onSecondary, "Предстоит", Icons.Filled.Timer)
+        SubscriptionStatus.TRIAL -> Triple(MaterialTheme.colorScheme.primary, "Пробный период", Icons.Filled.HourglassTop)
+        SubscriptionStatus.REJECTED -> Triple(MaterialTheme.colorScheme.error, "Отклонено", Icons.Default.Warning)
+        SubscriptionStatus.HIDDEN -> Triple(MaterialTheme.colorScheme.secondary, "Скрыто", Icons.Filled.RemoveRedEye)
+        SubscriptionStatus.SKIPPED -> Triple(MaterialTheme.colorScheme.error, "Пропущено", Icons.Filled.Error)
     }
 
     Surface(
         color = color.copy(alpha = 0.12f),
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(9999.dp),
+        border = BorderStroke(color = color, width = 1.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

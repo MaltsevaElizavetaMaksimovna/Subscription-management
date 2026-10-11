@@ -13,6 +13,7 @@ val Pink40 = Color(0xFF7D5260)
 
 val AppBackgroundColor = Color(0xFF0B0B0C)
 val ComponentBackgroundColor = Color(0xFF16161A)
+
 val ElementBackgroundColor = Color(0xFF202025)
 val SlidingWindowsBackgroundColor = Color(0xFF2A2A2B)
 
