@@ -8,7 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.example.mobile.subscriptions.data.mock.MockSubscriptionRepository
-import com.example.mobile.subscriptions.ui.activity.MainScreen
+import com.example.mobile.subscriptions.ui.activity.SubscriptionsScreen
 import com.example.mobile.subscriptions.ui.theme.SubscriptionsTheme
 import com.example.mobile.subscriptions.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstance)
         setContent {
             SubscriptionsTheme {
-                MainScreen(viewModel = viewModel)
+                SubscriptionsScreen(viewModel = viewModel)
             }
         }
     }

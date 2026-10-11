@@ -3,6 +3,7 @@ package com.example.mobile.subscriptions.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
+import com.example.mobile.subscriptions.domain.model.SubscriptionStatus
 import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,7 +11,14 @@ import kotlinx.coroutines.launch
 
 sealed interface MainUiState {
     object Loading : MainUiState
-    data class Success(val subscriptions: List<SubscriptionDTO>) : MainUiState
+    data class Success(
+        val subscriptions: List<SubscriptionDTO>,
+        val totalPaid: Double,
+        val totalUpcoming: Double,
+        val paidCount: Int,
+        val upcomingCount: Int
+    ) : MainUiState
+
     data class Error(val message: String) : MainUiState
 }
 
@@ -39,17 +47,34 @@ class MainViewModel(private val repository: SubscriptionRepository) : ViewModel(
         }
     }
 
+    fun onSearchQueryChanged(query: String) {
+        _searchQuery.value = query
+        applyFilter()
+    }
+
     private fun applyFilter() {
         val query = _searchQuery.value.trim().lowercase()
-        if (query.isEmpty()) {
-            _uiState.value = MainUiState.Success(allSubscriptions)
+        val filtered = if (query.isEmpty()) {
+            allSubscriptions
         } else {
-            val filtered = allSubscriptions.filter { sub ->
-                val merchant_name_match = sub.merchant_name.lowercase().contains(query)
-
-                merchant_name_match
+            allSubscriptions.filter { sub ->
+                sub.merchant_name.lowercase().contains(query)
             }
-            _uiState.value = MainUiState.Success(filtered)
         }
+
+        val paidSubscriptions = filtered.filter {
+            it.status == SubscriptionStatus.PAID
+        }
+        val upcomingSubscriptions = filtered.filter {
+            it.status == SubscriptionStatus.UPCOMING || it.status == SubscriptionStatus.TRIAL
+        }
+
+        _uiState.value = MainUiState.Success(
+            subscriptions = filtered,
+            totalPaid = paidSubscriptions.sumOf { it.amount },
+            totalUpcoming = upcomingSubscriptions.sumOf { it.amount },
+            paidCount = paidSubscriptions.size,
+            upcomingCount = upcomingSubscriptions.size
+        )
     }
 }
