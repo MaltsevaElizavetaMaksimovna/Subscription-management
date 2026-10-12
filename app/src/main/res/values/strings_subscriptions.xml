@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="nav_home">Главная</string>
+    <string name="nav_calendar">Календарь</string>
+
+    <string name="search_placeholder">Поиск подписки</string>
+    <string name="cd_filter">Фильтр</string>
+    <string name="cd_notifications">Уведомления</string>
+    <string name="cd_profile">Профиль</string>
+    <string name="cd_add_subscription">Добавить подписку</string>
+    <string name="cd_close">Закрыть</string>
+
+    <string-array name="month_chips">
+        <item>Янв</item>
+        <item>Фев</item>
+        <item>Мар</item>
+        <item>Апр</item>
+        <item>Май</item>
+        <item>Июн</item>
+        <item>Июл</item>
+        <item>Авг</item>
+        <item>Сен</item>
+        <item>Окт</item>
+        <item>Ноя</item>
+        <item>Дек</item>
+    </string-array>
+
+    <string-array name="months_short_genitive">
+        <item>янв</item>
+        <item>фев</item>
+        <item>мар</item>
+        <item>апр</item>
+        <item>мая</item>
+        <item>июн</item>
+        <item>июл</item>
+        <item>авг</item>
+        <item>сен</item>
+        <item>окт</item>
+        <item>ноя</item>
+        <item>дек</item>
+    </string-array>
+
+    <string name="list_title">Подписки</string>
+    <string name="list_sort_by_date">По дате списания</string>
+    <string name="list_empty">Ничего не найдено</string>
+    <string name="list_error">Не удалось загрузить подписки</string>
+    <string name="action_retry">Повторить</string>
+
+    <string name="summary_paid">Оплачено</string>
+    <string name="summary_upcoming">Впереди</string>
+
+    <string name="summary_paid_subtitle">из ~%1$s · %2$s</string>
+    <plurals name="subscriptions_count">
+        <item quantity="one">%d подписка</item>
+        <item quantity="few">%d подписки</item>
+        <item quantity="many">%d подписок</item>
+        <item quantity="other">%d подписки</item>
+    </plurals>
+
+    <plurals name="subscriptions_of_total">
+        <item quantity="one">%1$d из %2$d подписки</item>
+        <item quantity="few">%1$d из %2$d подписок</item>
+        <item quantity="many">%1$d из %2$d подписок</item>
+        <item quantity="other">%1$d из %2$d подписок</item>
+    </plurals>
+
+    <string name="status_paid">Оплачено</string>
+    <string name="status_upcoming">Предстоит</string>
+    <string name="status_trial">Пробный период</string>
+    <string name="status_suggested">Предположение</string>
+    <string name="status_rejected">Отклонено</string>
+    <string name="status_hidden">Скрыто</string>
+    <string name="status_skipped">Пропущено</string>
+    <string name="status_price_increased">Цена выросла</string>
+
+    <string name="cadence_weekly">еженедельно</string>
+    <string name="cadence_monthly">ежемесячно</string>
+    <string name="cadence_annual">ежегодно</string>
+
+    <string name="card_next_charge">Следующее списание: %1$s</string>
+    <string name="card_trial_until">Пробный период до %1$s</string>
+    <string name="card_cadence_with_card">%1$s · •• %2$s</string>
+
+    <string name="action_edit">Исправить</string>
+    <string name="action_hide">Скрыть</string>
+    <string name="action_not_subscription">Не подписка</string>
+
+    <string name="filters_title">Фильтры</string>
+    <string name="filters_status_section">Статус</string>
+    <string name="filters_selected_count">Выбрано %1$d</string>
+    <string name="filters_cadence_section">Периодичность</string>
+    <string name="filters_cadence_week">Неделя</string>
+    <string name="filters_cadence_month">Месяц</string>
+    <string name="filters_cadence_year">Год</string>
+    <string name="filters_only_confirmed">Только подтверждённые</string>
+    <string name="filters_only_confirmed_hint">Скрыть подписки со статусом «Предположение»</string>
+    <string name="filters_reliability">Надёжность прогноза</string>
+    <string name="filters_reliability_model">Модель банка v2.4</string>
+    <string name="filters_reliability_high">Высокая</string>
+    <string name="filters_ai_badge">AI</string>
+    <string name="filters_show">Показать</string>
+
+</resources>

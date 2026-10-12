@@ -3,10 +3,10 @@ package com.example.mobile.subscriptions.ui.components.SubscriptionScreen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -15,50 +15,47 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-data class MonthItem(
-    val shortName: String,
-    val isSelected: Boolean
-)
-
 @Composable
 fun MonthSelector(
-    months: List<MonthItem>,
+    months: List<String>,
     selectedMonth: String,
     onMonthSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (months.indexOf(selectedMonth) - 5).coerceAtLeast(0)
+    )
+
     LazyRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 0.dp)
+        modifier = modifier.fillMaxWidth(),
+        state = listState,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(months) { month ->
+        items(months, key = { it }) { month ->
+            val selected = month == selectedMonth
+
             FilterChip(
-                selected = month.shortName == selectedMonth,
-                onClick = { onMonthSelected(month.shortName) },
+                selected = selected,
+                onClick = { onMonthSelected(month) },
                 label = {
                     Text(
-                        text = month.shortName,
+                        text = month,
                         style = MaterialTheme.typography.labelLarge
                     )
                 },
-                shape = RoundedCornerShape(9999.dp),
+                shape = CircleShape,
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                     containerColor = MaterialTheme.colorScheme.surface,
-                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
-                    selected = month.isSelected,
-                    borderColor = if (month.isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.outline
-                    }
+                    selected = selected,
+                    borderColor = MaterialTheme.colorScheme.outline,
+                    selectedBorderColor = MaterialTheme.colorScheme.primary
                 )
             )
         }

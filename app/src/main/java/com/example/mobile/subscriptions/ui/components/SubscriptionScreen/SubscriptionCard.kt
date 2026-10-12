@@ -1,7 +1,7 @@
 package com.example.mobile.subscriptions.ui.components.SubscriptionScreen
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HourglassTop
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,24 +32,33 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.mobile.subscriptions.R
 import com.example.mobile.subscriptions.domain.model.Cadence
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
 import com.example.mobile.subscriptions.domain.model.SubscriptionStatus
+import com.example.mobile.subscriptions.ui.theme.SubscriptionsTheme
+import com.example.mobile.subscriptions.ui.util.shortDateText
+import com.example.mobile.subscriptions.util.formatMoney
+import com.example.mobile.subscriptions.util.merchantInitials
 import java.time.LocalDate
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubscriptionCard(
     subscription: SubscriptionDTO,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 5.dp)
-            .clickable { onClick() },
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
@@ -56,35 +68,22 @@ fun SubscriptionCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(9999.dp),
-                        color = MaterialTheme.colorScheme.secondary
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = subscription.merchant_name.take(2).uppercase(),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Text(
-                        text = subscription.merchant_name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                MerchantAvatar(name = subscription.merchant_name)
 
                 Text(
-                    text = "${subscription.amount.toInt()} ${formatCurrency(subscription.currency)}",
+                    text = subscription.merchant_name,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Text(
+                    text = formatMoney(subscription.amount, subscription.currency),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -95,106 +94,121 @@ fun SubscriptionCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StatusBadge(status = subscription.status)
 
                 Spacer(modifier = Modifier.weight(1f))
 
+                val cadenceText = stringResource(cadenceRes(subscription.cadence))
+                val metaText = subscription.card_last4?.let { last4 ->
+                    stringResource(R.string.card_cadence_with_card, cadenceText, last4)
+                } ?: cadenceText
+
                 Text(
-                    text = formatCadence(subscription.cadence),
+                    text = metaText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Следующее списание: ${subscription.next_expected_date.dayOfMonth} ${formatNextMonth(subscription.next_expected_date.month.toString())}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondary
-                )
-            }
+            val dateText = shortDateText(subscription.next_expected_date)
+            Text(
+                text = if (subscription.status == SubscriptionStatus.TRIAL) {
+                    stringResource(R.string.card_trial_until, dateText)
+                } else {
+                    stringResource(R.string.card_next_charge, dateText)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
-private fun formatCadence(cadence: Cadence): String {
-    return when (cadence) {
-        Cadence.WEEKLY -> "еженедельно"
-        Cadence.MONTHLY -> "ежемесячно"
-        Cadence.ANNUAL -> "ежегодно"
+@Composable
+private fun MerchantAvatar(name: String) {
+    Surface(
+        modifier = Modifier.size(40.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondary
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = merchantInitials(name),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
-private fun formatNextMonth(month: String): String {
-    return when (month.lowercase()) {
-        "january" -> "янв"
-        "february" -> "фев"
-        "march" -> "мар"
-        "may" -> "май"
-        "april" -> "апр"
-        "june" -> "июнь"
-        "july" -> "июль"
-        "august" -> "авг"
-        "september" -> "сен"
-        "october" -> "окт"
-        "november" -> "ноя"
-        else -> "дек"
-    }
+@StringRes
+private fun cadenceRes(cadence: Cadence): Int = when (cadence) {
+    Cadence.WEEKLY -> R.string.cadence_weekly
+    Cadence.MONTHLY -> R.string.cadence_monthly
+    Cadence.ANNUAL -> R.string.cadence_annual
 }
 
-private fun formatCurrency(currency: String): String {
-    return when (currency.uppercase()) {
-        "RUB" -> "₽"
-        "USD" -> "$"
-        "EUR" -> "€"
-        "GBP" -> "£"
-        "KZT" -> "₸"
-        "CNY" -> "¥"
-        "TRY" -> "₺"
-        "INR" -> "₹"
-        else -> currency.uppercase()
+private data class BadgeStyle(
+    val color: Color,
+    @StringRes val textRes: Int,
+    val icon: ImageVector
+)
+
+@Composable
+private fun badgeStyle(status: SubscriptionStatus): BadgeStyle {
+    val scheme = MaterialTheme.colorScheme
+    return when (status) {
+        SubscriptionStatus.PAID ->
+            BadgeStyle(scheme.tertiary, R.string.status_paid, Icons.Filled.CheckCircle)
+
+        SubscriptionStatus.UPCOMING ->
+            BadgeStyle(scheme.onSurfaceVariant, R.string.status_upcoming, Icons.Filled.Timer)
+
+        SubscriptionStatus.TRIAL ->
+            BadgeStyle(scheme.primary, R.string.status_trial, Icons.Filled.HourglassTop)
+
+        SubscriptionStatus.SUGGESTED ->
+            BadgeStyle(scheme.onSurfaceVariant, R.string.status_suggested, Icons.Filled.AutoAwesome)
+
+        SubscriptionStatus.REJECTED ->
+            BadgeStyle(scheme.error, R.string.status_rejected, Icons.Filled.Warning)
+
+        SubscriptionStatus.HIDDEN ->
+            BadgeStyle(scheme.onSurfaceVariant, R.string.status_hidden, Icons.Filled.RemoveRedEye)
+
+        SubscriptionStatus.SKIPPED ->
+            BadgeStyle(scheme.error, R.string.status_skipped, Icons.Filled.Error)
     }
 }
 
 @Composable
 private fun StatusBadge(status: SubscriptionStatus) {
-    val (color, text, icon) = when (status) {
-        SubscriptionStatus.PAID -> Triple(MaterialTheme.colorScheme.tertiary, "Оплачено", Icons.Filled.CheckCircle)
-        SubscriptionStatus.UPCOMING -> Triple(MaterialTheme.colorScheme.onSecondary, "Предстоит", Icons.Filled.Timer)
-        SubscriptionStatus.TRIAL -> Triple(MaterialTheme.colorScheme.primary, "Пробный период", Icons.Filled.HourglassTop)
-        SubscriptionStatus.REJECTED -> Triple(MaterialTheme.colorScheme.error, "Отклонено", Icons.Default.Warning)
-        SubscriptionStatus.HIDDEN -> Triple(MaterialTheme.colorScheme.secondary, "Скрыто", Icons.Filled.RemoveRedEye)
-        SubscriptionStatus.SKIPPED -> Triple(MaterialTheme.colorScheme.error, "Пропущено", Icons.Filled.Error)
-    }
+    val style = badgeStyle(status)
 
     Surface(
-        color = color.copy(alpha = 0.12f),
-        shape = RoundedCornerShape(9999.dp),
-        border = BorderStroke(color = color, width = 1.dp)
+        color = style.color.copy(alpha = 0.12f),
+        shape = CircleShape,
+        border = BorderStroke(width = 1.dp, color = style.color)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = style.icon,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = color
+                tint = style.color
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = text,
-                color = color,
+                text = stringResource(style.textRes),
+                color = style.color,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium
             )
@@ -202,19 +216,41 @@ private fun StatusBadge(status: SubscriptionStatus) {
     }
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF0B0B0C)
 @Composable
-fun PreviewSubscriptionCardActive() {
-    SubscriptionCard(
-        subscription = SubscriptionDTO(
-            id = "1", user_id = "u1", merchant_name = "Яндекс Плюс",
-            status = SubscriptionStatus.PAID, amount = 399.0,
-            cadence = Cadence.MONTHLY, confidence_score = 0.98,
-            next_expected_date = LocalDate.of(2026, 10, 7),
-            first_seen_date = LocalDate.of(2024, 5, 7),
-            last_seen_date = LocalDate.of(2026, 9, 7),
-            explanation = "NO"
-        ),
-        onClick = {}
-    )
+private fun PreviewSubscriptionCardPaid() {
+    SubscriptionsTheme {
+        SubscriptionCard(
+            subscription = previewSubscription(SubscriptionStatus.PAID),
+            onClick = {},
+            modifier = Modifier.padding(16.dp)
+        )
+    }
 }
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0B0C)
+@Composable
+private fun PreviewSubscriptionCardTrial() {
+    SubscriptionsTheme {
+        SubscriptionCard(
+            subscription = previewSubscription(SubscriptionStatus.TRIAL),
+            onClick = {},
+            modifier = Modifier.padding(16.dp)
+        )
+    }
+}
+
+private fun previewSubscription(status: SubscriptionStatus) = SubscriptionDTO(
+    id = "preview",
+    user_id = "u1",
+    merchant_name = "Яндекс Плюс",
+    status = status,
+    amount = 399.0,
+    cadence = Cadence.MONTHLY,
+    confidence_score = 0.98,
+    next_expected_date = LocalDate.of(2026, 10, 7),
+    first_seen_date = LocalDate.of(2024, 5, 7),
+    last_seen_date = LocalDate.of(2026, 9, 7),
+    card_last4 = "4417",
+    explanation = "Preview"
+)

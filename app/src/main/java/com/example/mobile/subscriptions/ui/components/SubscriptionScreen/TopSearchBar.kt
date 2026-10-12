@@ -1,133 +1,180 @@
 package com.example.mobile.subscriptions.ui.components.SubscriptionScreen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.mobile.subscriptions.R
+import com.example.mobile.subscriptions.ui.theme.SubscriptionsTheme
+
+private val FieldHeight = 48.dp
+private val FieldShape = RoundedCornerShape(12.dp)
 
 @Composable
 fun TopSearchBar(
     searchQuery: String,
     onSearchQueryChanged: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    isFilterActive: Boolean = false,
+    onFilterClick: () -> Unit = {},
+    onNotificationsClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {}
 ) {
+    val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant
+
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(48.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChanged,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 16.dp)
-                .background(MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(12.dp),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodySmall.copy(
-                color = MaterialTheme.colorScheme.onSecondary,
-                fontSize = 14.sp
-            ),
-            placeholder = {
-                Text(
-                    text = "Поиск подписки",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Поиск"
-                )
-            }
+        SearchField(
+            query = searchQuery,
+            onQueryChange = onSearchQueryChanged,
+            modifier = Modifier.weight(1f)
         )
 
-        Box(
-            contentAlignment = Alignment.Center
-        ) {
-            IconButton(
-                onClick = { },
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clip(RoundedCornerShape(12.dp)),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FilterList,
-                    contentDescription = "Фильтр",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
+        SquareIconButton(
+            icon = Icons.Default.FilterList,
+            contentDescription = stringResource(R.string.cd_filter),
+            onClick = onFilterClick,
+            shape = FieldShape,
 
-        Box(
-            contentAlignment = Alignment.Center
-        ) {
-            IconButton(
-                onClick = { },
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clip(RoundedCornerShape(12.dp))
-            )
-            {
-                Icon(
-                    imageVector = Icons.Default.Notifications,
-                    contentDescription = "Уведомления",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
+            tint = if (isFilterActive) MaterialTheme.colorScheme.primary else inactiveTint
+        )
 
+        SquareIconButton(
+            icon = Icons.Default.Notifications,
+            contentDescription = stringResource(R.string.cd_notifications),
+            onClick = onNotificationsClick,
+            shape = FieldShape,
+            tint = inactiveTint
+        )
 
-        Box(
-            contentAlignment = Alignment.Center
-        ) {
-            IconButton(
-                onClick = { },
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clip(CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = "Профиль",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
+        SquareIconButton(
+            icon = Icons.Default.Person,
+            contentDescription = stringResource(R.string.cd_profile),
+            onClick = onProfileClick,
+            shape = CircleShape,
+            tint = inactiveTint
+        )
     }
 }
 
-@Preview(showBackground = true)
 @Composable
-fun PreviewTopAppBar() {
-    TopSearchBar(searchQuery = "") { "" }
+private fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = modifier.height(FieldHeight),
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(
+            color = MaterialTheme.colorScheme.onSurface
+        ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface, FieldShape)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.search_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    innerTextField()
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun SquareIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    shape: Shape,
+    tint: Color
+) {
+    Box(
+        modifier = Modifier
+            .size(FieldHeight)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(24.dp)
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0B0B0C)
+@Composable
+private fun PreviewTopSearchBar() {
+    SubscriptionsTheme {
+        TopSearchBar(searchQuery = "", onSearchQueryChanged = {})
+    }
 }
