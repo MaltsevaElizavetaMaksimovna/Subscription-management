@@ -1,6 +1,5 @@
-package com.example.mobile.subscriptions.ui.components
+package com.example.mobile.subscriptions.ui.components.SubscriptionScreen
 
-import android.icu.util.Currency
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.RemoveRedEye
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,11 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.mobile.subscriptions.ui.components.MonthItem
-import com.example.mobile.subscriptions.ui.components.MonthSelector
-import com.example.mobile.subscriptions.ui.components.SubscriptionCard
-import com.example.mobile.subscriptions.ui.components.SummaryCard
-import com.example.mobile.subscriptions.ui.components.TopSearchBar
+import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.MonthItem
+import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.MonthSelector
+import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.SubscriptionCard
+import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.SummaryCard
+import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.TopSearchBar
 import com.example.mobile.subscriptions.ui.viewmodel.MainUiState
 import com.example.mobile.subscriptions.ui.viewmodel.MainViewModel
 
@@ -110,6 +109,8 @@ fun SubscriptionsScreen(
                         searchQuery = searchQuery,
                         onSearchQueryChanged = viewModel::onSearchQueryChanged
                     )
+
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     MonthSelector(
                         months = months,
