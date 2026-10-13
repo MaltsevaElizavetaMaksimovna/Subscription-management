@@ -9,7 +9,6 @@ import java.time.LocalDate
 class MockSubscriptionRepository : SubscriptionRepository {
 
     private var subscriptions: List<SubscriptionDTO>? = null
-
     private fun data(userId: String = "demo"): List<SubscriptionDTO> =
         subscriptions ?: mockData(userId).also { subscriptions = it }
 
