@@ -50,7 +50,11 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun SubscriptionsScreen(
     modifier: Modifier = Modifier,
+    onCardClick: (subscriptionId: String) -> Unit = {},
     onEditClick: (subscriptionId: String) -> Unit = {},
+    onNotificationClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
+    onAddNewClick: () -> Unit = {},
     viewModel: MainViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -69,7 +73,9 @@ fun SubscriptionsScreen(
                 searchQuery = searchQuery,
                 onSearchQueryChanged = viewModel::onSearchQueryChanged,
                 isFilterActive = filters.activeCount > 0,
-                onFilterClick = { showFilters = true }
+                onFilterClick = { showFilters = true },
+                onNotificationsClick = onNotificationClick,
+                onProfileClick = onProfileClick
             )
 
             MonthSelector(
@@ -101,6 +107,9 @@ fun SubscriptionsScreen(
                     state = state,
                     revealedId = revealedId,
                     onRevealedIdChange = { revealedId = it },
+                    onCardClick = { id ->
+                        onCardClick(id)
+                    },
                     onEdit = { id ->
                         revealedId = null
                         onEditClick(id)
@@ -118,7 +127,7 @@ fun SubscriptionsScreen(
         }
 
         FloatingActionButton(
-            onClick = { /* TODO: NewSubscriptionRoute */ },
+            onClick = onAddNewClick,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
@@ -149,6 +158,7 @@ private fun SubscriptionsList(
     state: MainUiState.Success,
     revealedId: String?,
     onRevealedIdChange: (String?) -> Unit,
+    onCardClick: (String) -> Unit,
     onEdit: (String) -> Unit,
     onHide: (String) -> Unit,
     onReject: (String) -> Unit
@@ -247,7 +257,7 @@ private fun SubscriptionsList(
                         }
                     )
                 },
-                onClick = { /* TODO: SubscriptionDetailsRoute */ },
+                onClick = { onCardClick(subscription.id) },
                 onEdit = { onEdit(subscription.id) },
                 onHide = { onHide(subscription.id) },
                 onReject = { onReject(subscription.id) },

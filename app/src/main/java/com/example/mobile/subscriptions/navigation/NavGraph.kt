@@ -18,8 +18,30 @@ fun NavGraphBuilder.authGraph(navController: NavHostController) {
 fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
     composable<HomeRoute> {
         SubscriptionsScreen(
+            onCardClick = { subscriptionId ->
+                navController.navigate(SubscriptionDetailsRoute(subscriptionId)) {
+                    launchSingleTop = true
+                }
+            },
             onEditClick = { subscriptionId ->
-                navController.navigate(ChangeRoute(subscriptionId))
+                navController.navigate(ChangeRoute(subscriptionId)) {
+                    launchSingleTop = true
+                }
+            },
+            onNotificationClick = {
+                navController.navigate(NotificationsRoute) {
+                    launchSingleTop = true
+                }
+            },
+            onProfileClick = {
+                navController.navigate(ProfileRoute) {
+                    launchSingleTop = true
+                }
+            },
+            onAddNewClick = {
+                navController.navigate(NewSubscriptionRoute) {
+                    launchSingleTop = true
+                }
             }
         )
     }
