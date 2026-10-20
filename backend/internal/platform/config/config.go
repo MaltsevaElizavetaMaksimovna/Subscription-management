@@ -1,0 +1,200 @@
+// Package config читает конфигурацию из YAML (необязательно) и переменных окружения.
+// Приоритет: переменные окружения > YAML > значения по умолчанию.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/ilyakaznacheev/cleanenv"
+)
+
+type Config struct {
+	Env      string         `yaml:"env" env:"ENV" env-default:"dev"`
+	Server   ServerConfig   `yaml:"server"`
+	Database DatabaseConfig `yaml:"database"`
+	Logging  LoggingConfig  `yaml:"logging"`
+	Auth     AuthConfig     `yaml:"-"` // только переменные окружения
+}
+
+type ServerConfig struct {
+	Host string `yaml:"host" env:"SERVER_HOST" env-default:"localhost"`
+	Port int    `yaml:"port" env:"SERVER_PORT" env-default:"8080"`
+}
+
+type DatabaseConfig struct {
+	Host     string `yaml:"host" env:"DB_HOST" env-default:"localhost"`
+	Port     int    `yaml:"port" env:"DB_PORT" env-default:"5432"`
+	Name     string `yaml:"name" env:"DB_NAME" env-default:"myapp"`
+	Username string `yaml:"username" env:"DB_USERNAME" env-default:"postgres"`
+	Password string `yaml:"password" env:"DB_PASSWORD" env-default:"password"`
+	SSLMode  string `yaml:"sslmode" env:"DB_SSLMODE" env-default:"disable"`
+
+	// Пул соединений
+	MaxConns        int32         `yaml:"max_conns" env:"DB_MAX_CONNS" env-default:"10"`
+	MinConns        int32         `yaml:"min_conns" env:"DB_MIN_CONNS" env-default:"0"`
+	MaxConnLifetime time.Duration `yaml:"max_conn_lifetime" env:"DB_MAX_CONN_LIFETIME" env-default:"30m"`
+}
+
+type LoggingConfig struct {
+	Level string `yaml:"level" env:"LOG_LEVEL" env-default:"info"`
+}
+
+// AuthConfig — настройки модуля auth. Читаются только из переменных окружения.
+// Секреты (ключи JWT) обязательны для запуска API: их наличие проверяет ValidateAuth,
+// которую вызывает cmd/api. cmd/migrate и cmd/generate ключей не требуют.
+type AuthConfig struct {
+	// JWT (EdDSA / Ed25519).
+	JWTPrivateKey string   `yaml:"-" env:"AUTH_JWT_PRIVATE_KEY"`                   // base64 или PEM
+	JWTPublicKeys []string `yaml:"-" env:"AUTH_JWT_PUBLIC_KEYS" env-separator:","` // kid:key — для проверки и ротации
+	JWTKID        string   `yaml:"-" env:"AUTH_JWT_KID"`
+	JWTIssuer     string   `yaml:"-" env:"AUTH_JWT_ISSUER"`
+	JWTAudience   string   `yaml:"-" env:"AUTH_JWT_AUDIENCE"`
+
+	// Время жизни токенов и сессий.
+	AccessTTL         time.Duration `yaml:"-" env:"AUTH_ACCESS_TTL" env-default:"15m"`
+	RefreshTTL        time.Duration `yaml:"-" env:"AUTH_REFRESH_TTL" env-default:"720h"`
+	RefreshAbsTTL     time.Duration `yaml:"-" env:"AUTH_REFRESH_ABS_TTL" env-default:"2160h"`
+	RefreshReuseGrace time.Duration `yaml:"-" env:"AUTH_REFRESH_REUSE_GRACE" env-default:"10s"`
+	RefreshCookie     bool          `yaml:"-" env:"AUTH_REFRESH_COOKIE" env-default:"false"`
+	MaxSessions       int           `yaml:"-" env:"AUTH_MAX_SESSIONS" env-default:"10"`
+
+	// Argon2id.
+	ArgonMemoryKiB  uint32 `yaml:"-" env:"AUTH_ARGON_MEMORY_KIB" env-default:"65536"`
+	ArgonTime       uint32 `yaml:"-" env:"AUTH_ARGON_TIME" env-default:"3"`
+	ArgonThreads    uint8  `yaml:"-" env:"AUTH_ARGON_THREADS" env-default:"4"`
+	HashConcurrency int    `yaml:"-" env:"AUTH_HASH_CONCURRENCY" env-default:"0"` // 0 → число CPU
+
+	// Доверенные прокси (CIDR), от которых принимаются X-Forwarded-For / X-Real-IP.
+	TrustedProxyCIDRs []string `yaml:"-" env:"TRUSTED_PROXY_CIDRS" env-separator:","`
+}
+
+// LoadConfig читает конфиг. Если path пуст или файла нет — используются только
+// переменные окружения и значения по умолчанию.
+func LoadConfig(path string) (*Config, error) {
+	var cfg Config
+
+	var err error
+	if path != "" && fileExists(path) {
+		err = cleanenv.ReadConfig(path, &cfg)
+	} else {
+		err = cleanenv.ReadEnv(&cfg)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read config: %w", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid config: %w", err)
+	}
+	return &cfg, nil
+}
+
+func fileExists(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir()
+}
+
+// Validate проверяет значения конфигурации.
+func (c *Config) Validate() error {
+	var errs []error
+
+	if c.Server.Port < 1 || c.Server.Port > 65535 {
+		errs = append(errs, fmt.Errorf("server.port out of range: %d", c.Server.Port))
+	}
+	d := c.Database
+	if d.Host == "" || d.Name == "" || d.Username == "" {
+		errs = append(errs, errors.New("database host, name and username must not be empty"))
+	}
+	if d.Port < 1 || d.Port > 65535 {
+		errs = append(errs, fmt.Errorf("database.port out of range: %d", d.Port))
+	}
+	switch d.SSLMode {
+	case "disable", "allow", "prefer", "require", "verify-ca", "verify-full":
+	default:
+		errs = append(errs, fmt.Errorf("database.sslmode invalid: %q", d.SSLMode))
+	}
+	if d.MaxConns < 1 || d.MinConns < 0 || d.MinConns > d.MaxConns {
+		errs = append(errs, fmt.Errorf("database pool invalid: min=%d max=%d", d.MinConns, d.MaxConns))
+	}
+	switch c.Logging.Level {
+	case "debug", "info", "warn", "error":
+	default:
+		errs = append(errs, fmt.Errorf("logging.level invalid: %q", c.Logging.Level))
+	}
+	errs = append(errs, c.Auth.validateParams()...)
+	return errors.Join(errs...)
+}
+
+// validateParams проверяет несекретные параметры auth (они всегда имеют значения по умолчанию).
+func (a AuthConfig) validateParams() []error {
+	var errs []error
+	if a.AccessTTL <= 0 || a.RefreshTTL <= 0 || a.RefreshAbsTTL <= 0 {
+		errs = append(errs, errors.New("auth: AUTH_ACCESS_TTL, AUTH_REFRESH_TTL and AUTH_REFRESH_ABS_TTL must be positive"))
+	}
+	if a.RefreshAbsTTL < a.RefreshTTL {
+		errs = append(errs, errors.New("auth: AUTH_REFRESH_ABS_TTL must be >= AUTH_REFRESH_TTL"))
+	}
+	if a.RefreshReuseGrace < 0 {
+		errs = append(errs, errors.New("auth: AUTH_REFRESH_REUSE_GRACE must not be negative"))
+	}
+	if a.MaxSessions < 1 {
+		errs = append(errs, fmt.Errorf("auth: AUTH_MAX_SESSIONS must be >= 1, got %d", a.MaxSessions))
+	}
+	if a.ArgonMemoryKiB < 8 || a.ArgonTime < 1 || a.ArgonThreads < 1 {
+		errs = append(errs, errors.New("auth: invalid AUTH_ARGON_* parameters"))
+	}
+	if a.HashConcurrency < 0 {
+		errs = append(errs, fmt.Errorf("auth: AUTH_HASH_CONCURRENCY must be >= 0, got %d", a.HashConcurrency))
+	}
+	for _, c := range a.TrustedProxyCIDRs {
+		if _, _, err := net.ParseCIDR(c); err != nil {
+			errs = append(errs, fmt.Errorf("auth: TRUSTED_PROXY_CIDRS contains invalid CIDR %q", c))
+		}
+	}
+	return errs
+}
+
+// ValidateAuth проверяет обязательные секреты auth. Вызывается при старте API.
+// Значения ключей в сообщения об ошибках не попадают.
+func (c *Config) ValidateAuth() error {
+	a := c.Auth
+	var errs []error
+	if a.JWTPrivateKey == "" {
+		errs = append(errs, errors.New("AUTH_JWT_PRIVATE_KEY is required"))
+	}
+	if len(a.JWTPublicKeys) == 0 {
+		errs = append(errs, errors.New("AUTH_JWT_PUBLIC_KEYS is required (format kid:key,kid2:key2)"))
+	}
+	if a.JWTKID == "" {
+		errs = append(errs, errors.New("AUTH_JWT_KID is required"))
+	}
+	if a.JWTIssuer == "" || a.JWTAudience == "" {
+		errs = append(errs, errors.New("AUTH_JWT_ISSUER and AUTH_JWT_AUDIENCE are required"))
+	}
+	return errors.Join(errs...)
+}
+
+func (c *Config) IsProduction() bool { return c.Env == "production" || c.Env == "prod" }
+
+// Addr — адрес HTTP-сервера host:port.
+func (s ServerConfig) Addr() string { return net.JoinHostPort(s.Host, strconv.Itoa(s.Port)) }
+
+// DSN возвращает строку подключения к основной БД.
+func (d DatabaseConfig) DSN() string { return d.DSNForDB(d.Name) }
+
+// DSNForDB возвращает DSN к произвольной БД на том же сервере (нужно для создания БД).
+func (d DatabaseConfig) DSNForDB(dbName string) string {
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(d.Username, d.Password),
+		Host:     net.JoinHostPort(d.Host, strconv.Itoa(d.Port)),
+		Path:     "/" + dbName,
+		RawQuery: url.Values{"sslmode": []string{d.SSLMode}}.Encode(),
+	}
+	return u.String()
+}
