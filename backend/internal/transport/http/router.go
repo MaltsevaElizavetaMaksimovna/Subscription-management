@@ -1,0 +1,129 @@
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"subscriptions_analyze/internal/auth/domain"
+	"subscriptions_analyze/internal/auth/usecase"
+	carduse "subscriptions_analyze/internal/cards/usecase"
+	datagenerator "subscriptions_analyze/internal/core/data_generator"
+	txuse "subscriptions_analyze/internal/transactions/usecase"
+)
+
+// Limit — «не более Max запросов за Window на IP».
+type Limit struct {
+	Max    int64
+	Window time.Duration
+}
+
+// RateLimits — лимиты по IP для публичных эндпоинтов auth.
+type RateLimits struct {
+	Guest, Register, Login, Refresh Limit
+	// Synthetic — генерация синтетических данных, на пользователя (user_id из JWT).
+	Synthetic Limit
+}
+
+// DefaultRateLimits — значения из ТЗ.
+func DefaultRateLimits() RateLimits {
+	return RateLimits{
+		Guest:    Limit{10, time.Hour},
+		Register: Limit{5, time.Hour},
+		Login:    Limit{20, 15 * time.Minute},
+		Refresh:  Limit{60, time.Minute},
+		// Открытый вопрос ТЗ №6: принято 10 генераций в час на пользователя.
+		Synthetic: Limit{10, time.Hour},
+	}
+}
+
+// Deps — зависимости HTTP-слоя.
+type Deps struct {
+	Auth           *usecase.Service
+	Cards          *carduse.Service
+	Transactions   *txuse.Service
+	Generator      *datagenerator.Service
+	Authn          *Authenticator
+	Limiter        domain.RateLimiter
+	Log            *slog.Logger
+	TrustedProxies []netip.Prefix
+	Limits         RateLimits
+	RefreshCookie  bool
+}
+
+// NewRouter собирает chi-роутер. Базовый путь API — /api/v1.
+func NewRouter(d Deps) http.Handler {
+	h := &authHandlers{svc: d.Auth, authn: d.Authn, log: d.Log, refreshCookie: d.RefreshCookie}
+	cards := &cardHandlers{svc: d.Cards, log: d.Log}
+	txs := &txHandlers{svc: d.Transactions, log: d.Log}
+	syn := &syntheticHandlers{svc: d.Generator, log: d.Log}
+	userRL := UserRateLimit(d.Limiter, d.Log, "synthetic", d.Limits.Synthetic.Max, d.Limits.Synthetic.Window)
+	rl := func(name string, l Limit) func(http.Handler) http.Handler {
+		return RateLimit(d.Limiter, d.Log, name, l.Max, l.Window)
+	}
+
+	r := chi.NewRouter()
+	r.Use(RequestID, RealIP(d.TrustedProxies), Recoverer(d.Log), AccessLog(d.Log))
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		WriteError(w, r, http.StatusNotFound, "NOT_FOUND", "Не найдено", nil)
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		WriteError(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Метод не поддерживается", nil)
+	})
+
+	r.Route("/api/v1", func(r chi.Router) {
+		r.Route("/auth", func(r chi.Router) {
+			r.Use(NoStore)
+
+			// Публичные.
+			r.With(rl("guest", d.Limits.Guest)).Post("/guest", h.guest)
+			r.With(rl("register", d.Limits.Register)).Post("/register", h.register)
+			r.With(rl("login", d.Limits.Login)).Post("/login", h.login)
+			r.With(rl("refresh", d.Limits.Refresh)).Post("/refresh", h.refresh)
+			r.Get("/oauth/{provider}/url", h.oauthNotImplemented)
+			r.Post("/oauth/{provider}/callback", h.oauthNotImplemented)
+
+			// Требуют Bearer.
+			r.Group(func(r chi.Router) {
+				r.Use(d.Authn.Require)
+				r.Post("/logout", h.logout)
+				r.Post("/logout-all", h.logoutAll)
+				r.Get("/me", h.me)
+				r.Get("/sessions", h.sessions)
+				r.Delete("/sessions/{id}", h.revokeSession)
+				r.Post("/password/change", h.changePassword)
+			})
+		})
+
+		// Остальные эндпоинты: только Bearer; user_id берётся исключительно из токена.
+		r.Group(func(r chi.Router) {
+			r.Use(d.Authn.Require)
+
+			r.Route("/cards", func(r chi.Router) {
+				r.Get("/", cards.list)
+				r.Post("/", cards.create)
+				r.Get("/{id}", cards.get)
+				r.Patch("/{id}", cards.update)
+				r.Delete("/{id}", cards.delete)
+				r.Patch("/{id}/default", cards.setDefault)
+			})
+
+			r.Route("/transactions", func(r chi.Router) {
+				r.Get("/", txs.list)
+				r.Delete("/{id}", txs.delete)
+			})
+
+			r.Route("/synthetic", func(r chi.Router) {
+				r.Get("/scenarios", syn.scenarios)
+				r.Delete("/reset", syn.reset)
+				r.With(userRL).Post("/generate-cards", syn.generateCards)
+				r.With(userRL).Post("/generate-history", syn.generateHistory)
+				r.With(userRL).Post("/generate-subscription", syn.generateSubscription)
+			})
+		})
+	})
+	return r
+}
