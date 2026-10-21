@@ -48,6 +48,8 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
 
     composable<CalendarRoute> {}
 
+    composable<AllSubscriptionsRoute> {}
+
     composable<NotificationsRoute> {}
 
     composable<NewFoundsRoute> {}

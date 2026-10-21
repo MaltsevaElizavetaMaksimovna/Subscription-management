@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ListAlt
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.mobile.subscriptions.R
 import kotlinx.serialization.Serializable
@@ -17,6 +19,9 @@ object RegistrationRoute
 
 @Serializable
 object HomeRoute
+
+@Serializable
+object AllSubscriptionsRoute
 
 @Serializable
 object CalendarRoute
@@ -64,9 +69,14 @@ sealed class BottomNavItem(
         R.string.nav_calendar, Icons.Filled.CalendarToday, CalendarRoute, CalendarRoute::class
     )
 
+    object AllSubscriptions : BottomNavItem(
+        R.string.nav_subscriptions_list, Icons.Filled.ListAlt,
+        AllSubscriptionsRoute, AllSubscriptionsRoute::class
+    )
+
     companion object {
         fun getItems(): List<BottomNavItem> {
-            return listOf(SubscriptionList, Calendar)
+            return listOf(SubscriptionList, AllSubscriptions, Calendar)
         }
     }
 }
