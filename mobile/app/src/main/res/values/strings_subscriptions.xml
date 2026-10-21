@@ -7,6 +7,7 @@
 
     <string name="search_placeholder">Поиск подписки</string>
     <string name="cd_filter">Фильтр</string>
+    <string name="cd_sort">Сортировка</string>
     <string name="cd_notifications">Уведомления</string>
     <string name="cd_profile">Профиль</string>
     <string name="cd_add_subscription">Добавить подписку</string>
@@ -53,6 +54,7 @@
 
     <string name="new_subscriptions">Новые находки</string>
     <string name="check_new_subscriptions">Новые находки: %d — проверьте</string>
+    <string name="subscriptions_amount">Подписок: %d</string>
 
     <string name="summary_paid_subtitle">из ~%1$s · %2$s</string>
     <plurals name="subscriptions_count">
