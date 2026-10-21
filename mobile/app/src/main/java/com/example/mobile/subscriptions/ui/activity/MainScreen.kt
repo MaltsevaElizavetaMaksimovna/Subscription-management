@@ -10,6 +10,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.mobile.subscriptions.navigation.AllSubscriptionsRoute
 import com.example.mobile.subscriptions.navigation.BottomNavItem
 import com.example.mobile.subscriptions.navigation.CalendarRoute
 import com.example.mobile.subscriptions.navigation.HomeRoute
@@ -24,7 +25,7 @@ fun MainScreen() {
     val currentDestination = backStackEntry?.destination
 
     val navItems = remember { BottomNavItem.getItems() }
-    val bottomBarRoutes = remember { listOf(HomeRoute::class, CalendarRoute::class) }
+    val bottomBarRoutes = remember { listOf(HomeRoute::class, AllSubscriptionsRoute::class, CalendarRoute::class) }
     val showBottomBar = bottomBarRoutes.any { currentDestination?.hasRoute(it) == true }
 
     Scaffold(
