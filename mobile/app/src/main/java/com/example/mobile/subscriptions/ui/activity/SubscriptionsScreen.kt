@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mobile.subscriptions.R
 import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.FiltersBottomSheet
 import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.MonthSelector
+import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.NewFindingsCard
 import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.SummaryCard
 import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.SwipeableSubscriptionCard
 import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.TopSearchBar
@@ -55,6 +56,7 @@ fun SubscriptionsScreen(
     onNotificationClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onAddNewClick: () -> Unit = {},
+    onNewFindingsClick: () -> Unit = {},
     viewModel: MainViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -107,6 +109,7 @@ fun SubscriptionsScreen(
                     state = state,
                     revealedId = revealedId,
                     onRevealedIdChange = { revealedId = it },
+                    onNewFindingsClick = onNewFindingsClick,
                     onCardClick = { id ->
                         onCardClick(id)
                     },
@@ -158,6 +161,7 @@ private fun SubscriptionsList(
     state: MainUiState.Success,
     revealedId: String?,
     onRevealedIdChange: (String?) -> Unit,
+    onNewFindingsClick: () -> Unit,
     onCardClick: (String) -> Unit,
     onEdit: (String) -> Unit,
     onHide: (String) -> Unit,
@@ -168,6 +172,16 @@ private fun SubscriptionsList(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (state.newFindingsCount > 0) {
+            item(key = "new_findings") {
+                NewFindingsCard(
+                    count = state.newFindingsCount,
+                    onClick = onNewFindingsClick,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
         item(key = "summary") {
             Row(
                 modifier = Modifier

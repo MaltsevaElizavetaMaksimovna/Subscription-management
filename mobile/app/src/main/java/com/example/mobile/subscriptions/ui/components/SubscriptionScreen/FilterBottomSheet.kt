@@ -20,8 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.AutoGraph
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
@@ -35,9 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -49,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -203,48 +197,6 @@ fun FiltersBottomSheet(
                 }
             }
 
-            Surface(
-                color = scheme.secondary,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.filters_only_confirmed),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = stringResource(R.string.filters_only_confirmed_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Switch(
-                        checked = draft.onlyConfirmed,
-                        onCheckedChange = { draft = draft.copy(onlyConfirmed = it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = scheme.onPrimary,
-                            checkedTrackColor = scheme.primary,
-                            checkedBorderColor = scheme.primary,
-                            uncheckedThumbColor = scheme.onSurfaceVariant,
-                            uncheckedTrackColor = scheme.outlineVariant,
-                            uncheckedBorderColor = Color.Transparent
-                        )
-                    )
-                }
-            }
-
-            ReliabilityRow()
-
             Button(
                 onClick = {
                     onApply(draft)
@@ -314,19 +266,10 @@ private fun StatusChip(
 
         StatusFilter.SKIPPED ->
             Triple(R.string.status_skipped, Icons.Filled.Error, scheme.error)
-
-        StatusFilter.SUGGESTED ->
-            Triple(R.string.status_suggested, Icons.Filled.AutoAwesome, scheme.onSurface)
     }
 
     val selectedContainer =
         if (filter == StatusFilter.PRICE_INCREASED) scheme.error else scheme.primary
-
-    val trailing: (@Composable () -> Unit)? = if (filter == StatusFilter.SUGGESTED) {
-        { AiBadge(selected = selected) }
-    } else {
-        null
-    }
 
     FilterChip(
         selected = selected,
@@ -345,7 +288,6 @@ private fun StatusChip(
                 modifier = Modifier.size(18.dp)
             )
         },
-        trailingIcon = trailing,
         shape = CircleShape,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = scheme.secondary,
@@ -355,23 +297,6 @@ private fun StatusChip(
         ),
         border = null
     )
-}
-
-@Composable
-private fun AiBadge(selected: Boolean) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-            .padding(horizontal = 4.dp, vertical = 1.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.filters_ai_badge),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary
-            else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
 }
 
 @Composable
@@ -397,72 +322,6 @@ private fun CadenceSegment(
             fontWeight = FontWeight.Medium,
             color = if (selected) scheme.onPrimary else scheme.onSurface
         )
-    }
-}
-
-@Composable
-private fun ReliabilityRow() {
-    val scheme = MaterialTheme.colorScheme
-
-    Surface(
-        color = scheme.secondary,
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(scheme.surface),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoGraph,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.filters_reliability),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = stringResource(R.string.filters_reliability_model),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                repeat(5) { index ->
-                    Box(
-                        modifier = Modifier
-                            .size(width = 14.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(if (index < 4) scheme.primary else scheme.outlineVariant)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Text(
-                text = stringResource(R.string.filters_reliability_high),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
-        }
     }
 }
 
