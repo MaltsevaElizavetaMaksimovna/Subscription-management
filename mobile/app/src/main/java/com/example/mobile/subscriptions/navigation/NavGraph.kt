@@ -42,11 +42,18 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
                 navController.navigate(NewSubscriptionRoute) {
                     launchSingleTop = true
                 }
+            },
+            onNewFindingsClick = {
+                navController.navigate(NewFoundsRoute) {
+                    launchSingleTop = true
+                }
             }
         )
     }
 
     composable<CalendarRoute> {}
+
+    composable<AllSubscriptionsRoute> {}
 
     composable<NotificationsRoute> {}
 

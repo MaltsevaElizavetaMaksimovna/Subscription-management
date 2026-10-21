@@ -3,6 +3,7 @@
 
     <string name="nav_home">Главная</string>
     <string name="nav_calendar">Календарь</string>
+    <string name="nav_subscriptions_list">Мои подписки</string>
 
     <string name="search_placeholder">Поиск подписки</string>
     <string name="cd_filter">Фильтр</string>
@@ -49,6 +50,9 @@
 
     <string name="summary_paid">Оплачено</string>
     <string name="summary_upcoming">Впереди</string>
+
+    <string name="new_subscriptions">Новые находки</string>
+    <string name="check_new_subscriptions">Новые находки: %d — проверьте</string>
 
     <string name="summary_paid_subtitle">из ~%1$s · %2$s</string>
     <plurals name="subscriptions_count">
