@@ -51,6 +51,9 @@
     <string name="summary_paid">Оплачено</string>
     <string name="summary_upcoming">Впереди</string>
 
+    <string name="new_subscriptions">Новые находки</string>
+    <string name="check_new_subscriptions">Новые находки: %d — проверьте</string>
+
     <string name="summary_paid_subtitle">из ~%1$s · %2$s</string>
     <plurals name="subscriptions_count">
         <item quantity="one">%d подписка</item>

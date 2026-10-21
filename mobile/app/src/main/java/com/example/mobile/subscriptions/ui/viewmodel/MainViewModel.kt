@@ -20,12 +20,12 @@ private const val DEMO_USER_ID = "demo"
 private val UPCOMING_STATUSES = setOf(
     SubscriptionStatus.UPCOMING,
     SubscriptionStatus.TRIAL,
-    SubscriptionStatus.SUGGESTED
 )
 
 private val HIDDEN_STATUSES = setOf(
     SubscriptionStatus.HIDDEN,
-    SubscriptionStatus.REJECTED
+    SubscriptionStatus.REJECTED,
+    SubscriptionStatus.SUGGESTED
 )
 
 sealed interface MainUiState {
@@ -38,7 +38,8 @@ sealed interface MainUiState {
         val totalUpcoming: Double,
         val paidCount: Int,
         val upcomingCount: Int,
-        val totalCount: Int
+        val totalCount: Int,
+        val newFindingsCount: Int
     ) : MainUiState {
         val forecastTotal: Double get() = totalPaid + totalUpcoming
 
@@ -135,6 +136,8 @@ class MainViewModel(private val repository: SubscriptionRepository) : ViewModel(
         val query = _searchQuery.value.trim().lowercase()
         val filters = _filters.value
 
+        val newFindingsCount = allSubscriptions.count { it.status == SubscriptionStatus.SUGGESTED}
+
         val inMonth = allSubscriptions
             .filter { it.status !in HIDDEN_STATUSES }
             .map { MonthEntry(it, it.chargeDatesIn(month).size) }
@@ -155,7 +158,8 @@ class MainViewModel(private val repository: SubscriptionRepository) : ViewModel(
             totalUpcoming = upcoming.sumOf { it.subscription.amount * it.charges },
             paidCount = paid.size,
             upcomingCount = upcoming.size,
-            totalCount = inMonth.size
+            totalCount = inMonth.size,
+            newFindingsCount = newFindingsCount
         )
     }
 }

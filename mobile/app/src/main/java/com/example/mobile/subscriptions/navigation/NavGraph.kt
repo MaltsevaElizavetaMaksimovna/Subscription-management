@@ -42,6 +42,11 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
                 navController.navigate(NewSubscriptionRoute) {
                     launchSingleTop = true
                 }
+            },
+            onNewFindingsClick = {
+                navController.navigate(NewFoundsRoute) {
+                    launchSingleTop = true
+                }
             }
         )
     }
