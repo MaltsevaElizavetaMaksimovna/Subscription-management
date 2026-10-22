@@ -79,6 +79,7 @@
     <string name="status_hidden">Скрыто</string>
     <string name="status_skipped">Пропущено</string>
     <string name="status_price_increased">Цена выросла</string>
+    <string name="status_active">Активна</string>
 
     <string name="cadence_weekly">еженедельно</string>
     <string name="cadence_monthly">ежемесячно</string>

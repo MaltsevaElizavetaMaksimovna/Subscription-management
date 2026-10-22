@@ -38,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.CardMode
+import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.SwipeableSubscriptionCard
 
 
 @Composable
@@ -120,6 +122,11 @@ fun MySubscriptionsScreen(
             )
         }
     }
+
+    val successState = uiState as? MySubscriptionsUiState.Success
+    if (showSortList && successState != null) {
+
+    }
 }
 
 @Composable
@@ -183,7 +190,25 @@ private fun SubscriptionsList(
         }
 
         items(state.subscriptions, key = { it.id }) { subscription ->
-            //TODO//
+            SwipeableSubscriptionCard(
+                subscription = subscription,
+                isRevealed = revealedId == subscription.id,
+                onRevealedChange = { revealed ->
+                    onRevealedIdChange(
+                        when {
+                            revealed -> subscription.id
+                            revealedId == subscription.id -> null
+                            else -> revealedId
+                        }
+                    )
+                },
+                onClick = { onCardClick(subscription.id) },
+                onEdit = { onEdit(subscription.id)},
+                onHide = { onHide(subscription.id)},
+                onReject = {onReject(subscription.id)},
+                mode = CardMode.CATALOG,
+                modifier = Modifier.animateItem()
+            )
         }
     }
 }
