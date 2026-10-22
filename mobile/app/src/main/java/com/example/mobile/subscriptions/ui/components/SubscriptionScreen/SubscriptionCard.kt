@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
@@ -49,12 +50,18 @@ import com.example.mobile.subscriptions.util.formatMoney
 import com.example.mobile.subscriptions.util.merchantInitials
 import java.time.LocalDate
 
+enum class CardMode {
+    SCHEDULE,
+    CATALOG
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubscriptionCard(
     subscription: SubscriptionDTO,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mode: CardMode = CardMode.SCHEDULE
 ) {
     Card(
         onClick = onClick,
@@ -96,7 +103,7 @@ fun SubscriptionCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                StatusBadge(status = subscription.status)
+                StatusBadge(badgeStyle(subscription, mode))
 
                 Spacer(modifier = Modifier.weight(1f))
 
@@ -160,7 +167,7 @@ private data class BadgeStyle(
 )
 
 @Composable
-private fun badgeStyle(status: SubscriptionStatus): BadgeStyle {
+private fun statusBadgeStyle(status: SubscriptionStatus): BadgeStyle {
     val scheme = MaterialTheme.colorScheme
     return when (status) {
         SubscriptionStatus.PAID ->
@@ -187,8 +194,26 @@ private fun badgeStyle(status: SubscriptionStatus): BadgeStyle {
 }
 
 @Composable
-private fun StatusBadge(status: SubscriptionStatus) {
-    val style = badgeStyle(status)
+private fun badgeStyle(subscription: SubscriptionDTO, mode: CardMode): BadgeStyle {
+    val scheme = MaterialTheme.colorScheme
+    return when (mode) {
+        CardMode.SCHEDULE -> statusBadgeStyle(subscription.status)
+
+        CardMode.CATALOG -> when {
+            subscription.status == SubscriptionStatus.TRIAL -> statusBadgeStyle(SubscriptionStatus.TRIAL)
+
+            subscription.isPriceIncreased -> BadgeStyle(
+                scheme.error, R.string.status_price_increased,
+                Icons.AutoMirrored.Filled.TrendingUp
+            )
+
+            else -> BadgeStyle(scheme.tertiary, R.string.status_active, Icons.Filled.CheckCircle)
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(style: BadgeStyle) {
 
     Surface(
         color = style.color.copy(alpha = 0.12f),
