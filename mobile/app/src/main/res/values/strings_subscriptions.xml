@@ -7,6 +7,7 @@
 
     <string name="search_placeholder">Поиск подписки</string>
     <string name="cd_filter">Фильтр</string>
+    <string name="cd_sort">Сортировка</string>
     <string name="cd_notifications">Уведомления</string>
     <string name="cd_profile">Профиль</string>
     <string name="cd_add_subscription">Добавить подписку</string>
@@ -53,6 +54,7 @@
 
     <string name="new_subscriptions">Новые находки</string>
     <string name="check_new_subscriptions">Новые находки: %d — проверьте</string>
+    <string name="subscriptions_amount">Подписок: %d</string>
 
     <string name="summary_paid_subtitle">из ~%1$s · %2$s</string>
     <plurals name="subscriptions_count">
@@ -77,6 +79,7 @@
     <string name="status_hidden">Скрыто</string>
     <string name="status_skipped">Пропущено</string>
     <string name="status_price_increased">Цена выросла</string>
+    <string name="status_active">Активна</string>
 
     <string name="cadence_weekly">еженедельно</string>
     <string name="cadence_monthly">ежемесячно</string>
@@ -104,5 +107,12 @@
     <string name="filters_reliability_high">Высокая</string>
     <string name="filters_ai_badge">AI</string>
     <string name="filters_show">Показать</string>
+
+    <string name="sort_title">Сортировка</string>
+    <string name="sort_by_name">По названию</string>
+    <string name="sort_by_charge_day">По дате списания</string>
+    <string name="sort_amount_desc">Сначала дорогие</string>
+    <string name="sort_amount_asc">Сначала дешёвые</string>
+    <string name="sort_apply">Применить</string>
 
 </resources>

@@ -18,7 +18,7 @@ data class SubscriptionDTO(
     val first_seen_date: LocalDate,
     val last_seen_date: LocalDate,
 
-    val card_last4: String? = null,
+    val card_last4: String,
     val isTrial: Boolean = false,
     val explanation: String
 //    val amount_history:
