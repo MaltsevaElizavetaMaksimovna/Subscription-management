@@ -64,6 +64,7 @@ fun SwipeableSubscriptionCard(
     onEdit: () -> Unit,
     onHide: () -> Unit,
     onReject: () -> Unit,
+    mode: CardMode = CardMode.SCHEDULE,
     modifier: Modifier = Modifier
 ) {
     // Ширина кнопок плюс промежутки между ними и между кнопками и карточкой
@@ -116,6 +117,7 @@ fun SwipeableSubscriptionCard(
 
         SubscriptionCard(
             subscription = subscription,
+            mode = mode,
             // Нажатие по открытой карточке закрывает её, а не открывает подписку
             onClick = { if (isRevealed) onRevealedChange(false) else onClick() },
             modifier = Modifier

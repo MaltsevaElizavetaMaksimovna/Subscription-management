@@ -3,7 +3,9 @@ package com.example.mobile.subscriptions.navigation
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import com.example.mobile.subscriptions.ui.activity.MySubscriptionsScreen
 import com.example.mobile.subscriptions.ui.activity.SubscriptionsScreen
+import com.example.mobile.subscriptions.ui.viewmodel.MySubscriptionsUiState
 
 fun NavGraphBuilder.authGraph(navController: NavHostController) {
     composable<LoginRoute> {
@@ -53,7 +55,30 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
 
     composable<CalendarRoute> {}
 
-    composable<AllSubscriptionsRoute> {}
+    composable<AllSubscriptionsRoute> {
+        MySubscriptionsScreen(
+            onCardClick = { subscriptionId ->
+                navController.navigate(SubscriptionDetailsRoute(subscriptionId)) {
+                    launchSingleTop = true
+                }
+            },
+            onEditClick = { subscriptionId ->
+                navController.navigate(ChangeRoute(subscriptionId)) {
+                    launchSingleTop = true
+                }
+            },
+            onAddNewClick = {
+                navController.navigate(NewSubscriptionRoute) {
+                    launchSingleTop = true
+                }
+            },
+            onNewFindingsClick = {
+                navController.navigate(NewFoundsRoute) {
+                    launchSingleTop = true
+                }
+            }
+        )
+    }
 
     composable<NotificationsRoute> {}
 
