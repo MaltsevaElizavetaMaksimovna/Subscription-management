@@ -197,7 +197,14 @@ private fun statusBadgeStyle(status: SubscriptionStatus): BadgeStyle {
 private fun badgeStyle(subscription: SubscriptionDTO, mode: CardMode): BadgeStyle {
     val scheme = MaterialTheme.colorScheme
     return when (mode) {
-        CardMode.SCHEDULE -> statusBadgeStyle(subscription.status)
+        CardMode.SCHEDULE -> when {
+            subscription.isPriceIncreased -> BadgeStyle(
+                scheme.error, R.string.status_price_increased,
+                Icons.AutoMirrored.Filled.TrendingUp
+            )
+
+            else -> statusBadgeStyle(subscription.status)
+        }
 
         CardMode.CATALOG -> when {
             subscription.status == SubscriptionStatus.TRIAL -> statusBadgeStyle(SubscriptionStatus.TRIAL)
