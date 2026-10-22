@@ -57,6 +57,7 @@ private const val FLING_VELOCITY = 800f
 
 @Composable
 fun SwipeableSubscriptionCard(
+    modifier: Modifier = Modifier,
     subscription: SubscriptionDTO,
     isRevealed: Boolean,
     onRevealedChange: (Boolean) -> Unit,
@@ -65,7 +66,6 @@ fun SwipeableSubscriptionCard(
     onHide: () -> Unit,
     onReject: () -> Unit,
     mode: CardMode = CardMode.SCHEDULE,
-    modifier: Modifier = Modifier
 ) {
     // Ширина кнопок плюс промежутки между ними и между кнопками и карточкой
     val revealPx = with(LocalDensity.current) {
