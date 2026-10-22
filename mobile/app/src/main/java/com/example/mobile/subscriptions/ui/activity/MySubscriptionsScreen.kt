@@ -38,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.LaunchedEffect
+import com.example.mobile.subscriptions.ui.components.MySubscriptions.SortBottomSheet
 import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.CardMode
 import com.example.mobile.subscriptions.ui.components.SubscriptionScreen.SwipeableSubscriptionCard
 
@@ -53,9 +55,15 @@ fun MySubscriptionsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
 
     var showSortList by rememberSaveable { mutableStateOf(false) }
     var revealedId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadSubscriptions()
+        revealedId = null
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -63,7 +71,8 @@ fun MySubscriptionsScreen(
         ) {
             TopSearchSortBar(
                 searchQuery = searchQuery,
-                onSearchQueryChanged = viewModel::onSearchQueryChanged
+                onSearchQueryChanged = viewModel::onSearchQueryChanged,
+                onSortClick = { showSortList = true }
             )
 
             when (val state = uiState) {
@@ -123,9 +132,12 @@ fun MySubscriptionsScreen(
         }
     }
 
-    val successState = uiState as? MySubscriptionsUiState.Success
-    if (showSortList && successState != null) {
-
+    if (showSortList) {
+        SortBottomSheet(
+            initialOption = sortOption,
+            onApply = viewModel::onSortOptionApplied,
+            onDismiss = { showSortList = false }
+        )
     }
 }
 

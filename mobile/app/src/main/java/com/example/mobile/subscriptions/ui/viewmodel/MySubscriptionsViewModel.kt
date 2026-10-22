@@ -77,6 +77,8 @@ class MySubscriptionsViewModel(
         republishIfLoaded()
     }
 
+    fun onSortOptionApplied(option: SortOption) = onSortApplied(option, _selectedCard.value)
+
     fun onSortApplied(option: SortOption, card: String?) {
         _sortOption.value = option
         _selectedCard.value = card

@@ -108,4 +108,11 @@
     <string name="filters_ai_badge">AI</string>
     <string name="filters_show">Показать</string>
 
+    <string name="sort_title">Сортировка</string>
+    <string name="sort_by_name">По названию</string>
+    <string name="sort_by_charge_day">По дате списания</string>
+    <string name="sort_amount_desc">Сначала дорогие</string>
+    <string name="sort_amount_asc">Сначала дешёвые</string>
+    <string name="sort_apply">Применить</string>
+
 </resources>
