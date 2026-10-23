@@ -116,7 +116,7 @@ class MySubscriptionsViewModel(
         val newFindingsCount = allSubscriptions.count { it.status == SubscriptionStatus.SUGGESTED }
 
         val tracked = allSubscriptions.filter { it.status !in NOT_IN_LIST_STATUSES }
-        val cards = tracked.map { it.card_last4 }.distinct().sorted()
+        val cards = tracked.map { it.card_id }.distinct().sorted()
 
         val card = _selectedCard.value?.takeIf { it in cards }
         if (card != _selectedCard.value) _selectedCard.value = card
@@ -124,7 +124,7 @@ class MySubscriptionsViewModel(
         _uiState.value = MySubscriptionsUiState.Success(
             subscriptions = tracked
                 .filter { query.isEmpty() || it.merchant_name.lowercase().contains(query) }
-                .filter { card == null || it.card_last4 == card }
+                .filter { card == null || it.card_id == card }
                 .sortedWith(_sortOption.value.comparator),
             availableCards = cards,
             newFindingsCount = newFindingsCount

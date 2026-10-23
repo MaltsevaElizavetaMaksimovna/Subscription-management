@@ -33,7 +33,7 @@ class MockSubscriptionRepository : SubscriptionRepository {
             next_expected_date = LocalDate.of(2026, 10, 7),
             first_seen_date = LocalDate.of(2024, 5, 7),
             last_seen_date = LocalDate.of(2026, 9, 30),
-            card_last4 = "9082",
+            card_id = "9082",
             explanation = "Стабильный интервал 7 дней, сумма без изменений"
         ),
         SubscriptionDTO(
@@ -47,7 +47,7 @@ class MockSubscriptionRepository : SubscriptionRepository {
             next_expected_date = LocalDate.of(2026, 10, 14),
             first_seen_date = LocalDate.of(2026, 9, 14),
             last_seen_date = LocalDate.of(2026, 9, 14),
-            card_last4 = "9082",
+            card_id = "9082",
             isTrial = true,
             explanation = "Пробный период заканчивается 14 октября"
         ),
@@ -63,7 +63,7 @@ class MockSubscriptionRepository : SubscriptionRepository {
             next_expected_date = LocalDate.of(2026, 10, 12),
             first_seen_date = LocalDate.of(2026, 5, 12),
             last_seen_date = LocalDate.of(2026, 9, 12),
-            card_last4 = "4417",
+            card_id = "4417",
             explanation = "Интервал ~30 дней, цена выросла с 799 до 919 ₽"
         ),
         SubscriptionDTO(
@@ -77,7 +77,7 @@ class MockSubscriptionRepository : SubscriptionRepository {
             next_expected_date = LocalDate.of(2026, 10, 20),
             first_seen_date = LocalDate.of(2025, 10, 20),
             last_seen_date = LocalDate.of(2025, 10, 20),
-            card_last4 = "4417",
+            card_id = "4417",
             explanation = "Ежегодный платёж, интервал 365 дней"
         ),
         SubscriptionDTO(
@@ -91,7 +91,7 @@ class MockSubscriptionRepository : SubscriptionRepository {
             next_expected_date = LocalDate.of(2026, 10, 25),
             first_seen_date = LocalDate.of(2026, 5, 25),
             last_seen_date = LocalDate.of(2026, 9, 25),
-            card_last4 = "9082",
+            card_id = "9082",
             explanation = "5 платежей за 5 месяцев, сумма почти не меняется"
         ),
         SubscriptionDTO(
@@ -105,7 +105,7 @@ class MockSubscriptionRepository : SubscriptionRepository {
             next_expected_date = LocalDate.of(2026, 11, 1),
             first_seen_date = LocalDate.of(2025, 3, 1),
             last_seen_date = LocalDate.of(2026, 10, 1),
-            card_last4 = "4417",
+            card_id = "4417",
             explanation = "Стабильный интервал 30 дней, сумма без изменений"
         ),
         SubscriptionDTO(
@@ -119,7 +119,7 @@ class MockSubscriptionRepository : SubscriptionRepository {
             next_expected_date = LocalDate.of(2026, 11, 3),
             first_seen_date = LocalDate.of(2026, 5, 3),
             last_seen_date = LocalDate.of(2026, 10, 3),
-            card_last4 = "4417",
+            card_id = "4417",
             explanation = "6 платежей, интервал 30 дней, сумма без изменений"
         )
     )

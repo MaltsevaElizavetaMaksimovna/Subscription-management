@@ -1,3 +1,5 @@
+@file:Suppress("PropertyName")
+
 package com.example.mobile.subscriptions.domain.model
 
 import java.time.LocalDate
@@ -23,11 +25,13 @@ data class CardDTO(
 
 enum class CardType {
     DEBIT,
-    CREDIT
+    CREDIT,
+    UNKNOWN
 }
 
 enum class PaymentSystem {
     VISA,
     MIR,
-    MASTERCARD
+    MASTERCARD,
+    UNKNOWN
 }
