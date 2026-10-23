@@ -3,7 +3,9 @@ package com.example.mobile.subscriptions.navigation
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import com.example.mobile.subscriptions.ui.activity.CalendarScreen
 import com.example.mobile.subscriptions.ui.activity.MySubscriptionsScreen
+import com.example.mobile.subscriptions.ui.activity.NotificationsScreen
 import com.example.mobile.subscriptions.ui.activity.SubscriptionsScreen
 import com.example.mobile.subscriptions.ui.viewmodel.MySubscriptionsUiState
 
@@ -53,7 +55,11 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
         )
     }
 
-    composable<CalendarRoute> {}
+    composable<CalendarRoute> {
+        CalendarScreen(
+
+        )
+    }
 
     composable<AllSubscriptionsRoute> {
         MySubscriptionsScreen(
@@ -80,7 +86,11 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
         )
     }
 
-    composable<NotificationsRoute> {}
+    composable<NotificationsRoute> {
+        NotificationsScreen(
+
+        )
+    }
 
     composable<NewFoundsRoute> {}
 

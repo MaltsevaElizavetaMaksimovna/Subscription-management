@@ -1,6 +1,8 @@
+@file:Suppress("PropertyName")
+
 package com.example.mobile.subscriptions.domain.model
 
-import java.time.LocalDate
+import java.time.Instant
 
 data class Transactions(
     val id: String,
@@ -10,20 +12,22 @@ data class Transactions(
     val merchant_name: String?,
     val amount: String,
     val currency: String,
-    val transaction_date: LocalDate,
+    val transaction_date: Instant,
     val transaction_type: TransactionType,
     val status: TransactionStatus,
     val category: String?,
     val is_synthetic: Boolean,
-    val created_at: LocalDate
+    val created_at: Instant
 )
 
 enum class TransactionType {
     DEBIT,
-    CREDIT
+    CREDIT,
+    UNKNOWN
 }
 
 enum class TransactionStatus {
     COMPLETED,
-    FAILED
+    FAILED,
+    UNKNOWN
 }

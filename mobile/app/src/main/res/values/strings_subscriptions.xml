@@ -12,6 +12,7 @@
     <string name="cd_profile">Профиль</string>
     <string name="cd_add_subscription">Добавить подписку</string>
     <string name="cd_close">Закрыть</string>
+    <string name="cd_back">Вернуться</string>
 
     <string-array name="month_chips">
         <item>Янв</item>
@@ -114,5 +115,7 @@
     <string name="sort_amount_desc">Сначала дорогие</string>
     <string name="sort_amount_asc">Сначала дешёвые</string>
     <string name="sort_apply">Применить</string>
+
+    <string name="notifications_screen_label">Уведомления</string>
 
 </resources>
