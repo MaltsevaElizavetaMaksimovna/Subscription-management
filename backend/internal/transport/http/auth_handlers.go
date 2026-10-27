@@ -19,7 +19,6 @@ const RefreshCookieName = "__Host-refresh_token"
 
 type authHandlers struct {
 	svc           *usecase.Service
-	authn         *Authenticator
 	log           *slog.Logger
 	refreshCookie bool
 }
@@ -28,14 +27,13 @@ type authHandlers struct {
 
 type userDTO struct {
 	ID          uuid.UUID `json:"id"`
-	AuthType    string    `json:"auth_type"`
-	Email       *string   `json:"email"`
+	Email       string    `json:"email"`
 	DisplayName *string   `json:"display_name"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 
 func toUserDTO(u userdomain.User) userDTO {
-	return userDTO{ID: u.ID, AuthType: string(u.AuthType), Email: u.Email, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}
+	return userDTO{ID: u.ID, Email: u.Email, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}
 }
 
 type tokensDTO struct {
@@ -115,15 +113,6 @@ func principal(r *http.Request) auth.Principal {
 
 // ---- handlers ------------------------------------------------------------
 
-func (h *authHandlers) guest(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.Guest(r.Context(), h.meta(r))
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	h.writeTokens(w, r, http.StatusCreated, res)
-}
-
 func (h *authHandlers) register(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
 	if err := decodeJSON(w, r, &req, false); err != nil {
@@ -135,18 +124,6 @@ func (h *authHandlers) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := usecase.RegisterInput{Email: req.Email, Password: req.Password, DisplayName: req.DisplayName}
-	if r.Header.Get("Authorization") != "" { // Bearer гостя → апгрейд на месте
-		p, err := h.authn.Authenticate(r)
-		if err != nil {
-			h.fail(w, r, err)
-			return
-		}
-		if !p.Guest {
-			h.fail(w, r, domain.ErrForbidden)
-			return
-		}
-		in.GuestUserID = &p.UserID
-	}
 	res, err := h.svc.Register(r.Context(), in, h.meta(r))
 	if err != nil {
 		h.fail(w, r, err)
@@ -266,9 +243,4 @@ func (h *authHandlers) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// OAuth — заглушки: стратегии (domain.AuthStrategy) в текущий объём не входят.
-func (h *authHandlers) oauthNotImplemented(w http.ResponseWriter, r *http.Request) {
-	h.fail(w, r, domain.ErrNotImplemented)
 }

@@ -10,7 +10,6 @@ import (
 type Principal struct {
 	UserID    uuid.UUID
 	SessionID uuid.UUID // sid = family_id цепочки refresh
-	Guest     bool
 }
 
 type principalKey struct{}

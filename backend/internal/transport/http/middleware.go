@@ -39,7 +39,7 @@ func (a *Authenticator) Authenticate(r *http.Request) (auth.Principal, error) {
 	} else if revoked {
 		return auth.Principal{}, domain.ErrSessionRevoked
 	}
-	return auth.Principal{UserID: claims.UserID, SessionID: claims.SessionID, Guest: claims.Guest}, nil
+	return auth.Principal{UserID: claims.UserID, SessionID: claims.SessionID}, nil
 }
 
 // Require — middleware аутентификации: кладёт auth.Principal в контекст запроса.

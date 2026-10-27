@@ -10,6 +10,7 @@ import (
 
 	"subscriptions_analyze/internal/auth/domain"
 	carddomain "subscriptions_analyze/internal/cards/domain"
+	subdomain "subscriptions_analyze/internal/subscriptions/domain"
 	txdomain "subscriptions_analyze/internal/transactions/domain"
 )
 
@@ -56,14 +57,15 @@ func HandleError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err e
 		WriteError(w, r, http.StatusNotFound, "CARD_NOT_FOUND", "Карта не найдена", nil)
 	case errors.Is(err, txdomain.ErrNotFound):
 		WriteError(w, r, http.StatusNotFound, "TRANSACTION_NOT_FOUND", "Операция не найдена", nil)
+	case errors.Is(err, subdomain.ErrNotFound):
+		WriteError(w, r, http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND", "Подписка не найдена", nil)
+	case errors.Is(err, subdomain.ErrConflict):
+		WriteError(w, r, http.StatusConflict, "SUBSCRIPTION_EXISTS",
+			"Подписка на этот сервис с такой периодичностью уже существует", nil)
 	case errors.Is(err, carddomain.ErrConflict), errors.Is(err, txdomain.ErrConflict):
 		WriteError(w, r, http.StatusConflict, "CONFLICT", "Конфликт данных, повторите запрос", nil)
-	case errors.Is(err, domain.ErrNotImplemented):
-		WriteError(w, r, http.StatusNotImplemented, "NOT_IMPLEMENTED", "Не реализовано", nil)
 	case errors.Is(err, domain.ErrNotFound):
 		WriteError(w, r, http.StatusNotFound, "NOT_FOUND", "Не найдено", nil)
-	case errors.Is(err, domain.ErrForbidden):
-		WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "Действие недоступно для этого аккаунта", nil)
 	default:
 		log.ErrorContext(r.Context(), "internal error",
 			"request_id", RequestIDFrom(r.Context()), "method", r.Method, "path", r.URL.Path, "error", err)

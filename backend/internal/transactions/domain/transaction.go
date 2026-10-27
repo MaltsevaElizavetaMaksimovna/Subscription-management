@@ -34,6 +34,7 @@ const (
 type Merchant struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
+	IconURL   *string   `json:"icon_url,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

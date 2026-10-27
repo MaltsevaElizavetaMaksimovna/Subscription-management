@@ -3,7 +3,6 @@ package repository
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -26,54 +25,93 @@ func mapErr(err error) error { return database.MapErr(err, domain.ErrNotFound, d
 type rowScanner interface{ Scan(dest ...any) error }
 
 const subSelect = `
-	SELECT s.id, s.user_id, s.card_id, s.merchant_id, m.name, s.status, s.confidence_score, s.cadence,
-	       s.typical_amount, s.next_expected_date, s.first_seen_date, s.last_seen_date,
-	       s.explanation, s.created_at, s.updated_at
+	SELECT s.id, s.user_id, s.card_id, s.merchant_id, m.name, m.icon_url, s.state, s.is_manual, s.is_trial,
+	       s.confidence_score, s.cadence, s.typical_amount, s.previous_amount, s.currency, s.card_last4,
+	       s.next_expected_date, s.first_seen_date, s.last_seen_date, s.explanation, s.created_at, s.updated_at
 	FROM subscriptions s
 	JOIN merchants m ON m.id = s.merchant_id`
 
 func scanSubscription(r rowScanner) (*domain.Subscription, error) {
 	var s domain.Subscription
-	err := r.Scan(&s.ID, &s.UserID, &s.CardID, &s.MerchantID, &s.MerchantName, &s.Status,
-		&s.ConfidenceScore, &s.Cadence, &s.TypicalAmount, &s.NextExpectedDate, &s.FirstSeenDate,
-		&s.LastSeenDate, &s.Explanation, &s.CreatedAt, &s.UpdatedAt)
+	var prev decimal.NullDecimal
+	err := r.Scan(&s.ID, &s.UserID, &s.CardID, &s.MerchantID, &s.MerchantName, &s.MerchantIcon, &s.State,
+		&s.IsManual, &s.IsTrial, &s.ConfidenceScore, &s.Cadence, &s.TypicalAmount, &prev, &s.Currency,
+		&s.CardLast4, &s.NextExpectedDate, &s.FirstSeenDate, &s.LastSeenDate, &s.Explanation,
+		&s.CreatedAt, &s.UpdatedAt)
 	if err != nil {
 		return nil, mapErr(err)
+	}
+	if prev.Valid {
+		s.PreviousAmount = &prev.Decimal
 	}
 	return &s, nil
 }
 
-func (r *subscriptionRepo) Upsert(ctx context.Context, s *domain.Subscription) error {
+func nullDecimal(d *decimal.Decimal) decimal.NullDecimal {
+	if d == nil {
+		return decimal.NullDecimal{}
+	}
+	return decimal.NullDecimal{Decimal: *d, Valid: true}
+}
+
+func applyDefaults(s *domain.Subscription) {
 	if s.ID == uuid.Nil {
 		s.ID = uuid.New()
 	}
-	if s.Status == "" {
-		s.Status = domain.StatusPending
+	if s.State == "" {
+		s.State = domain.StatePending
 	}
-	if len(s.Explanation) == 0 {
-		s.Explanation = json.RawMessage(`{}`)
+	if s.Currency == "" {
+		s.Currency = domain.DefaultCurrency
 	}
+}
 
-	// status в DO UPDATE намеренно не трогаем: решения пользователя
-	// (rejected / hidden / active) переживают повторный пересчёт.
+const subInsertCols = `id, user_id, card_id, merchant_id, state, is_manual, is_trial, confidence_score, cadence,
+	typical_amount, previous_amount, currency, card_last4, next_expected_date, first_seen_date, last_seen_date,
+	explanation`
+
+func subInsertArgs(s *domain.Subscription) []any {
+	return []any{s.ID, s.UserID, s.CardID, s.MerchantID, s.State, s.IsManual, s.IsTrial, s.ConfidenceScore,
+		s.Cadence, s.TypicalAmount, nullDecimal(s.PreviousAmount), s.Currency, s.CardLast4,
+		s.NextExpectedDate, s.FirstSeenDate, s.LastSeenDate, s.Explanation}
+}
+
+func (r *subscriptionRepo) Create(ctx context.Context, s *domain.Subscription) error {
+	applyDefaults(s)
 	err := r.db.DB(ctx).QueryRow(ctx, `
-		INSERT INTO subscriptions
-			(id, user_id, card_id, merchant_id, status, confidence_score, cadence, typical_amount,
-			 next_expected_date, first_seen_date, last_seen_date, explanation)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		INSERT INTO subscriptions (`+subInsertCols+`)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+		RETURNING created_at, updated_at`, subInsertArgs(s)...,
+	).Scan(&s.CreatedAt, &s.UpdatedAt)
+	return mapErr(err)
+}
+
+func (r *subscriptionRepo) Upsert(ctx context.Context, s *domain.Subscription) error {
+	applyDefaults(s)
+
+	// state и is_manual в DO UPDATE намеренно не трогаем: решения пользователя
+	// (rejected / hidden / active) и признак ручного добавления переживают пересчёт.
+	// Значения, которые задаёт пользователь (previous_amount, card_last4, explanation),
+	// перезаписываются только если детектор передал непустое значение.
+	err := r.db.DB(ctx).QueryRow(ctx, `
+		INSERT INTO subscriptions (`+subInsertCols+`)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 		ON CONFLICT (user_id, merchant_id, cadence) DO UPDATE SET
-			card_id            = EXCLUDED.card_id,
+			card_id            = COALESCE(EXCLUDED.card_id, subscriptions.card_id),
 			confidence_score   = EXCLUDED.confidence_score,
 			typical_amount     = EXCLUDED.typical_amount,
+			previous_amount    = COALESCE(EXCLUDED.previous_amount, subscriptions.previous_amount),
+			currency           = EXCLUDED.currency,
+			card_last4         = COALESCE(EXCLUDED.card_last4, subscriptions.card_last4),
+			is_trial           = CASE WHEN subscriptions.is_manual THEN subscriptions.is_trial ELSE EXCLUDED.is_trial END,
 			next_expected_date = EXCLUDED.next_expected_date,
 			first_seen_date    = LEAST(subscriptions.first_seen_date, EXCLUDED.first_seen_date),
 			last_seen_date     = GREATEST(subscriptions.last_seen_date, EXCLUDED.last_seen_date),
-			explanation        = EXCLUDED.explanation,
+			explanation        = CASE WHEN EXCLUDED.explanation <> '' THEN EXCLUDED.explanation ELSE subscriptions.explanation END,
 			updated_at         = now()
-		RETURNING id, status, first_seen_date, last_seen_date, created_at, updated_at`,
-		s.ID, s.UserID, s.CardID, s.MerchantID, s.Status, s.ConfidenceScore, s.Cadence, s.TypicalAmount,
-		s.NextExpectedDate, s.FirstSeenDate, s.LastSeenDate, s.Explanation,
-	).Scan(&s.ID, &s.Status, &s.FirstSeenDate, &s.LastSeenDate, &s.CreatedAt, &s.UpdatedAt)
+		RETURNING id, state, is_manual, first_seen_date, last_seen_date, created_at, updated_at`,
+		subInsertArgs(s)...,
+	).Scan(&s.ID, &s.State, &s.IsManual, &s.FirstSeenDate, &s.LastSeenDate, &s.CreatedAt, &s.UpdatedAt)
 	return mapErr(err)
 }
 
@@ -89,8 +127,8 @@ func (r *subscriptionRepo) List(ctx context.Context, userID uuid.UUID, f domain.
 		args = append(args, v)
 		where = append(where, fmt.Sprintf(cond, len(args)))
 	}
-	if f.Status != nil {
-		add("s.status = $%d", *f.Status)
+	if f.State != nil {
+		add("s.state = $%d", *f.State)
 	}
 	if f.Cadence != nil {
 		add("s.cadence = $%d", *f.Cadence)
@@ -108,7 +146,7 @@ func (r *subscriptionRepo) List(ctx context.Context, userID uuid.UUID, f domain.
 	args = append(args, limit, max(f.Offset, 0))
 
 	q := subSelect + " WHERE " + strings.Join(where, " AND ") +
-		fmt.Sprintf(" ORDER BY s.confidence_score DESC, s.next_expected_date, s.id LIMIT $%d OFFSET $%d",
+		fmt.Sprintf(" ORDER BY s.next_expected_date, s.confidence_score DESC, s.id LIMIT $%d OFFSET $%d",
 			len(args)-1, len(args))
 
 	rows, err := r.db.DB(ctx).Query(ctx, q, args...)
@@ -117,7 +155,7 @@ func (r *subscriptionRepo) List(ctx context.Context, userID uuid.UUID, f domain.
 	}
 	defer rows.Close()
 
-	var out []domain.Subscription
+	out := []domain.Subscription{}
 	for rows.Next() {
 		s, err := scanSubscription(rows)
 		if err != nil {
@@ -136,12 +174,18 @@ func (r *subscriptionRepo) Update(ctx context.Context, userID, id uuid.UUID, u d
 	tag, err := r.db.DB(ctx).Exec(ctx, `
 		UPDATE subscriptions SET
 			typical_amount     = COALESCE($3, typical_amount),
-			next_expected_date = COALESCE($4, next_expected_date),
-			status             = COALESCE($5, status),
-			card_id            = COALESCE($6, card_id),
+			previous_amount    = COALESCE($4, previous_amount),
+			currency           = COALESCE($5, currency),
+			next_expected_date = COALESCE($6, next_expected_date),
+			state              = COALESCE($7, state),
+			card_id            = COALESCE($8, card_id),
+			card_last4         = COALESCE($9, card_last4),
+			is_trial           = COALESCE($10, is_trial),
+			explanation        = COALESCE($11, explanation),
 			updated_at         = now()
 		WHERE id = $1 AND user_id = $2`,
-		id, userID, amount, u.NextExpectedDate, u.Status, u.CardID)
+		id, userID, amount, nullDecimal(u.PreviousAmount), u.Currency, u.NextExpectedDate, u.State,
+		u.CardID, u.CardLast4, u.IsTrial, u.Explanation)
 	if err != nil {
 		return mapErr(err)
 	}

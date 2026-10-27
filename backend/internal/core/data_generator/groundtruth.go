@@ -4,9 +4,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// GroundTruthSchemaVersion увеличивается при несовместимых изменениях формата.
-const GroundTruthSchemaVersion = 1
-
 // Типы событий ground truth.
 const (
 	EventPriceChange   = "price_change"
@@ -22,24 +19,6 @@ const (
 	OutcomeActive    = "active"    // trial продолжается на конец dataset
 	OutcomeNotTrial  = "not_a_trial"
 )
-
-// GroundTruth — «правильные ответы» для оценки детектора. Хранится отдельно от транзакций.
-type GroundTruth struct {
-	SchemaVersion int          `json:"schema_version"`
-	Meta          TruthMeta    `json:"meta"`
-	Entries       []TruthEntry `json:"entries"`
-}
-
-type TruthMeta struct {
-	Seed             int64       `json:"seed"`
-	StartDate        string      `json:"start_date"`
-	EndDate          string      `json:"end_date"`
-	Currency         string      `json:"currency"`
-	UserIDs          []uuid.UUID `json:"user_ids"`
-	TransactionCount int         `json:"transaction_count"`
-	// SkippedScenarios — сценарии, которые не поместились в диапазон дат или не нашли мерчанта.
-	SkippedScenarios []string `json:"skipped_scenarios,omitempty"`
-}
 
 // TruthEntry описывает один сценарий одного пользователя у одного (логического) мерчанта.
 type TruthEntry struct {

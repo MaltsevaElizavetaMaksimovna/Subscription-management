@@ -1,8 +1,8 @@
 // Package datagenerator создаёт синтетическую историю банковских операций и ground truth
 // для проверки алгоритма обнаружения подписок.
 //
-// Пакет не зависит от БД: Generate возвращает Dataset в памяти, запись в БД выполняет
-// подпакет store (через существующие репозитории), запись в файлы — WriteFiles.
+// Пакет не зависит от БД: сервис (service.go) создаёт карты и операции только для текущего
+// пользователя через порты репозиториев. Offline-генерации пользователей нет.
 package datagenerator
 
 import (
@@ -53,7 +53,7 @@ func Date(y int, m time.Month, d int) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
-// SmallConfig — быстрый набор для локальной разработки: 10 пользователей, 12 месяцев.
+// SmallConfig — базовая конфигурация генерации (12 месяцев); apiConfig сужает её под запрос.
 func SmallConfig(seed int64) Config {
 	return Config{
 		Seed:               seed,
@@ -66,19 +66,6 @@ func SmallConfig(seed int64) Config {
 		TrialChargeAmounts: []decimal.Decimal{decimal.RequireFromString("1.00")},
 		Noise:              defaultNoise(),
 	}
-}
-
-// LargeConfig — нагрузочный набор: 1000 пользователей, 24 месяца.
-func LargeConfig(seed int64) Config {
-	c := SmallConfig(seed)
-	c.StartDate = Date(2024, time.January, 1)
-	c.Users = 1000
-	c.TrialChargeAmounts = []decimal.Decimal{
-		decimal.RequireFromString("0.01"),
-		decimal.RequireFromString("1.00"),
-		decimal.RequireFromString("10.00"),
-	}
-	return c
 }
 
 func defaultNoise() NoiseConfig {

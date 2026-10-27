@@ -12,7 +12,6 @@ const (
 	RevokeLogoutAll      = "logout_all"
 	RevokeReuseDetected  = "reuse_detected"
 	RevokeLimit          = "limit"
-	RevokeUpgrade        = "upgrade"
 	RevokePasswordChange = "password_change"
 	RevokeUser           = "user_revoked"
 )
@@ -61,7 +60,6 @@ type ClientMeta struct {
 type AccessClaims struct {
 	UserID    uuid.UUID
 	SessionID uuid.UUID
-	Guest     bool
 	JTI       string
 	IssuedAt  time.Time
 	ExpiresAt time.Time
