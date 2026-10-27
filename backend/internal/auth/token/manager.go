@@ -60,17 +60,16 @@ func NewManager(cfg Config) (*Manager, error) {
 type accessClaims struct {
 	Type      string `json:"typ"`
 	SessionID string `json:"sid"`
-	Guest     bool   `json:"gst"`
 	jwt.RegisteredClaims
 }
 
-// Issue выпускает access-токен: iss, aud, sub, sid, jti, iat, exp, typ=access, gst; заголовок kid.
-func (m *Manager) Issue(userID, sid uuid.UUID, guest bool, now time.Time) (string, domain.AccessClaims, error) {
+// Issue выпускает access-токен: iss, aud, sub, sid, jti, iat, exp, typ=access; заголовок kid.
+func (m *Manager) Issue(userID, sid uuid.UUID, now time.Time) (string, domain.AccessClaims, error) {
 	now = now.UTC()
 	exp := now.Add(m.cfg.AccessTTL)
 	jti := uuid.NewString()
 	c := accessClaims{
-		Type: typAccess, SessionID: sid.String(), Guest: guest,
+		Type: typAccess, SessionID: sid.String(),
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer: m.cfg.Issuer, Audience: jwt.ClaimStrings{m.cfg.Audience},
 			Subject: userID.String(), ID: jti,
@@ -84,7 +83,7 @@ func (m *Manager) Issue(userID, sid uuid.UUID, guest bool, now time.Time) (strin
 		return "", domain.AccessClaims{}, fmt.Errorf("token: sign: %w", err)
 	}
 	return signed, domain.AccessClaims{
-		UserID: userID, SessionID: sid, Guest: guest, JTI: jti, IssuedAt: now, ExpiresAt: exp,
+		UserID: userID, SessionID: sid, JTI: jti, IssuedAt: now, ExpiresAt: exp,
 	}, nil
 }
 
@@ -121,7 +120,7 @@ func (m *Manager) Parse(raw string, now time.Time) (*domain.AccessClaims, error)
 	if err1 != nil || err2 != nil {
 		return nil, domain.ErrUnauthorized
 	}
-	out := &domain.AccessClaims{UserID: uid, SessionID: sid, Guest: c.Guest, JTI: c.ID}
+	out := &domain.AccessClaims{UserID: uid, SessionID: sid, JTI: c.ID}
 	if c.IssuedAt != nil {
 		out.IssuedAt = c.IssuedAt.Time
 	}

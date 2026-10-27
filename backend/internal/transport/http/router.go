@@ -12,6 +12,7 @@ import (
 	"subscriptions_analyze/internal/auth/usecase"
 	carduse "subscriptions_analyze/internal/cards/usecase"
 	datagenerator "subscriptions_analyze/internal/core/data_generator"
+	subuse "subscriptions_analyze/internal/subscriptions/usecase"
 	txuse "subscriptions_analyze/internal/transactions/usecase"
 )
 
@@ -23,7 +24,7 @@ type Limit struct {
 
 // RateLimits — лимиты по IP для публичных эндпоинтов auth.
 type RateLimits struct {
-	Guest, Register, Login, Refresh Limit
+	Register, Login, Refresh Limit
 	// Synthetic — генерация синтетических данных, на пользователя (user_id из JWT).
 	Synthetic Limit
 }
@@ -31,7 +32,6 @@ type RateLimits struct {
 // DefaultRateLimits — значения из ТЗ.
 func DefaultRateLimits() RateLimits {
 	return RateLimits{
-		Guest:    Limit{10, time.Hour},
 		Register: Limit{5, time.Hour},
 		Login:    Limit{20, 15 * time.Minute},
 		Refresh:  Limit{60, time.Minute},
@@ -45,6 +45,7 @@ type Deps struct {
 	Auth           *usecase.Service
 	Cards          *carduse.Service
 	Transactions   *txuse.Service
+	Subscriptions  *subuse.Service
 	Generator      *datagenerator.Service
 	Authn          *Authenticator
 	Limiter        domain.RateLimiter
@@ -56,9 +57,10 @@ type Deps struct {
 
 // NewRouter собирает chi-роутер. Базовый путь API — /api/v1.
 func NewRouter(d Deps) http.Handler {
-	h := &authHandlers{svc: d.Auth, authn: d.Authn, log: d.Log, refreshCookie: d.RefreshCookie}
+	h := &authHandlers{svc: d.Auth, log: d.Log, refreshCookie: d.RefreshCookie}
 	cards := &cardHandlers{svc: d.Cards, log: d.Log}
 	txs := &txHandlers{svc: d.Transactions, log: d.Log}
+	subs := &subscriptionHandlers{svc: d.Subscriptions, log: d.Log}
 	syn := &syntheticHandlers{svc: d.Generator, log: d.Log}
 	userRL := UserRateLimit(d.Limiter, d.Log, "synthetic", d.Limits.Synthetic.Max, d.Limits.Synthetic.Window)
 	rl := func(name string, l Limit) func(http.Handler) http.Handler {
@@ -78,15 +80,12 @@ func NewRouter(d Deps) http.Handler {
 		r.Route("/auth", func(r chi.Router) {
 			r.Use(NoStore)
 
-			// Публичные.
-			r.With(rl("guest", d.Limits.Guest)).Post("/guest", h.guest)
+			// Публичные
 			r.With(rl("register", d.Limits.Register)).Post("/register", h.register)
 			r.With(rl("login", d.Limits.Login)).Post("/login", h.login)
 			r.With(rl("refresh", d.Limits.Refresh)).Post("/refresh", h.refresh)
-			r.Get("/oauth/{provider}/url", h.oauthNotImplemented)
-			r.Post("/oauth/{provider}/callback", h.oauthNotImplemented)
 
-			// Требуют Bearer.
+			// Требуют bearer
 			r.Group(func(r chi.Router) {
 				r.Use(d.Authn.Require)
 				r.Post("/logout", h.logout)
@@ -109,6 +108,17 @@ func NewRouter(d Deps) http.Handler {
 				r.Patch("/{id}", cards.update)
 				r.Delete("/{id}", cards.delete)
 				r.Patch("/{id}/default", cards.setDefault)
+			})
+
+			r.Route("/subscriptions", func(r chi.Router) {
+				r.Get("/", subs.list)
+				r.Post("/", subs.create)
+				r.Get("/with-history", subs.listWithHistory) // статический путь приоритетнее /{id}
+				r.Get("/{id}", subs.get)
+				r.Patch("/{id}", subs.update)
+				r.Delete("/{id}", subs.delete)
+				r.Get("/{id}/history", subs.history)
+				r.Get("/{id}/transactions", subs.transactions)
 			})
 
 			r.Route("/transactions", func(r chi.Router) {

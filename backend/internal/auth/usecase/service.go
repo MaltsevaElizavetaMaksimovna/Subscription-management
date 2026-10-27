@@ -67,12 +67,11 @@ type AuthResult struct {
 	User             userdomain.User
 }
 
-// RegisterInput — вход регистрации. GuestUserID задан, если запрос пришёл с Bearer гостя (апгрейд на месте).
+// RegisterInput — вход регистрации.
 type RegisterInput struct {
 	Email       string
 	Password    string
 	DisplayName *string
-	GuestUserID *uuid.UUID
 }
 
 type LoginInput struct{ Email, Password string }
@@ -138,7 +137,7 @@ func (s *Service) newTokenPair(ctx context.Context, user *userdomain.User, famil
 	if err := s.d.Sessions.Create(ctx, sess); err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
-	access, claims, err := s.d.Tokens.Issue(user.ID, familyID, user.AuthType == userdomain.AuthTypeGuest, now)
+	access, claims, err := s.d.Tokens.Issue(user.ID, familyID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -177,29 +176,7 @@ func (s *Service) issueSession(ctx context.Context, user *userdomain.User, meta 
 
 // ---- сценарии ------------------------------------------------------------
 
-// Guest создаёт гостя и выдаёт пару токенов.
-func (s *Service) Guest(ctx context.Context, meta domain.ClientMeta) (*AuthResult, error) {
-	meta = s.cleanMeta(meta)
-	var res *AuthResult
-	var revoked []uuid.UUID
-	err := s.d.Tx.WithTx(ctx, func(ctx context.Context) error {
-		u := &userdomain.User{AuthType: userdomain.AuthTypeGuest}
-		if err := s.d.Users.Create(ctx, u); err != nil {
-			return fmt.Errorf("create guest: %w", err)
-		}
-		var err error
-		res, revoked, err = s.issueSession(ctx, u, meta, s.d.Clock.Now())
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.markRevoked(ctx, revoked...)
-	return res, nil
-}
-
-// Register регистрирует email-аккаунт. С GuestUserID — апгрейд гостя на месте (тот же user_id,
-// данные сохраняются, старые сессии отзываются, выдаётся новая пара). Одна транзакция БД.
+// Register регистрирует email-аккаунт и выдаёт пару токенов. Одна транзакция БД.
 func (s *Service) Register(ctx context.Context, in RegisterInput, meta domain.ClientMeta) (*AuthResult, error) {
 	meta = s.cleanMeta(meta)
 	fields := map[string]string{}
@@ -227,59 +204,16 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, meta domain.Cl
 	var res *AuthResult
 	var revoked []uuid.UUID
 	err = s.d.Tx.WithTx(ctx, func(ctx context.Context) error {
-		now := s.d.Clock.Now()
-		var user *userdomain.User
-
-		if in.GuestUserID == nil {
-			user = &userdomain.User{AuthType: userdomain.AuthTypeEmail, Email: &email, PasswordHash: &hash, DisplayName: name}
-			if err := s.d.Users.Create(ctx, user); err != nil {
-				if errors.Is(err, userdomain.ErrConflict) {
-					return domain.ErrEmailTaken
-				}
-				return fmt.Errorf("create user: %w", err)
+		user := &userdomain.User{Email: email, PasswordHash: hash, DisplayName: name}
+		if err := s.d.Users.Create(ctx, user); err != nil {
+			if errors.Is(err, userdomain.ErrConflict) {
+				return domain.ErrEmailTaken
 			}
-		} else {
-			g, err := s.d.Users.GetByID(ctx, *in.GuestUserID)
-			if err != nil {
-				if errors.Is(err, userdomain.ErrNotFound) {
-					return domain.ErrUnauthorized
-				}
-				return err
-			}
-			if g.DisabledAt != nil {
-				return domain.ErrUnauthorized
-			}
-			if g.AuthType != userdomain.AuthTypeGuest {
-				return domain.ErrForbidden
-			}
-			if err := s.d.Users.UpgradeGuest(ctx, g.ID, email, hash, name); err != nil {
-				switch {
-				case errors.Is(err, userdomain.ErrConflict):
-					return domain.ErrEmailTaken
-				case errors.Is(err, userdomain.ErrNotFound):
-					return domain.ErrUnauthorized
-				}
-				return fmt.Errorf("upgrade guest: %w", err)
-			}
-			if user, err = s.d.Users.GetByID(ctx, g.ID); err != nil {
-				return err
-			}
-			// Все прежние сессии гостя отзываются.
-			if err := s.d.Sessions.LockUser(ctx, user.ID); err != nil {
-				return err
-			}
-			if revoked, err = s.d.Sessions.RevokeAllByUser(ctx, user.ID, nil, domain.RevokeUpgrade, now); err != nil {
-				return err
-			}
+			return fmt.Errorf("create user: %w", err)
 		}
-
-		var issued []uuid.UUID
 		var err error
-		if res, issued, err = s.issueSession(ctx, user, meta, now); err != nil {
-			return err
-		}
-		revoked = append(revoked, issued...)
-		return nil
+		res, revoked, err = s.issueSession(ctx, user, meta, s.d.Clock.Now())
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -328,14 +262,14 @@ func (s *Service) Login(ctx context.Context, in LoginInput, meta domain.ClientMe
 	if err != nil && !errors.Is(err, userdomain.ErrNotFound) {
 		return nil, err
 	}
-	if err != nil || user.PasswordHash == nil {
+	if err != nil {
 		if derr := s.d.Hasher.VerifyDummy(ctx, pw); derr != nil {
 			return nil, derr
 		}
 		return nil, fail()
 	}
 
-	ok, rehash, err := s.d.Hasher.Verify(ctx, pw, *user.PasswordHash)
+	ok, rehash, err := s.d.Hasher.Verify(ctx, pw, user.PasswordHash)
 	if err != nil {
 		return nil, err
 	}
@@ -504,16 +438,12 @@ func (s *Service) RevokeSession(ctx context.Context, userID, familyID uuid.UUID)
 	return nil
 }
 
-// ChangePassword меняет пароль и отзывает все остальные сессии. Гостю недоступно.
+// ChangePassword меняет пароль и отзывает все остальные сессии.
 func (s *Service) ChangePassword(ctx context.Context, userID, currentSID uuid.UUID, current, newPassword string) error {
 	user, err := s.Me(ctx, userID)
 	if err != nil {
 		return err
 	}
-	if user.AuthType == userdomain.AuthTypeGuest || user.PasswordHash == nil {
-		return domain.ErrForbidden
-	}
-
 	fields := map[string]string{}
 	cur := NormalizePassword(current)
 	if err := CheckLoginPassword(cur); err != nil {
@@ -527,7 +457,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID, currentSID uuid.UU
 		return &domain.ValidationError{Fields: fields}
 	}
 
-	ok, _, err := s.d.Hasher.Verify(ctx, cur, *user.PasswordHash)
+	ok, _, err := s.d.Hasher.Verify(ctx, cur, user.PasswordHash)
 	if err != nil {
 		return err
 	}

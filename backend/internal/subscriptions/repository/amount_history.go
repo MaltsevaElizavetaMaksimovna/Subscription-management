@@ -8,6 +8,7 @@ import (
 
 	"subscriptions_analyze/internal/platform/database"
 	"subscriptions_analyze/internal/subscriptions/domain"
+	txdomain "subscriptions_analyze/internal/transactions/domain"
 )
 
 type amountHistoryRepo struct{ db database.Executor }
@@ -33,7 +34,7 @@ func (r *amountHistoryRepo) Upsert(ctx context.Context, h *domain.AmountHistory)
 		h.ID = uuid.New()
 	}
 	if h.Currency == "" {
-		h.Currency = "RUB"
+		h.Currency = domain.DefaultCurrency
 	}
 	if h.Source == "" {
 		h.Source = domain.SourceDetected
@@ -59,16 +60,12 @@ func (r *amountHistoryRepo) Upsert(ctx context.Context, h *domain.AmountHistory)
 	return mapErr(err)
 }
 
-func (r *amountHistoryRepo) ListBySubscription(ctx context.Context, subscriptionID uuid.UUID) ([]domain.AmountHistory, error) {
-	rows, err := r.db.DB(ctx).Query(ctx,
-		`SELECT `+ahCols+` FROM subscription_amount_history
-		 WHERE subscription_id = $1 ORDER BY charged_at`, subscriptionID)
-	if err != nil {
-		return nil, mapErr(err)
-	}
-	defer rows.Close()
-
-	var out []domain.AmountHistory
+func collectHistory(rows interface {
+	Next() bool
+	Err() error
+	Scan(dest ...any) error
+}) ([]domain.AmountHistory, error) {
+	out := []domain.AmountHistory{}
 	for rows.Next() {
 		h, err := scanHistory(rows)
 		if err != nil {
@@ -79,10 +76,36 @@ func (r *amountHistoryRepo) ListBySubscription(ctx context.Context, subscription
 	return out, rows.Err()
 }
 
+func (r *amountHistoryRepo) ListBySubscription(ctx context.Context, subscriptionID uuid.UUID) ([]domain.AmountHistory, error) {
+	rows, err := r.db.DB(ctx).Query(ctx,
+		`SELECT `+ahCols+` FROM subscription_amount_history
+		 WHERE subscription_id = $1 ORDER BY charged_at, created_at, id`, subscriptionID)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	return collectHistory(rows)
+}
+
+func (r *amountHistoryRepo) ListByUser(ctx context.Context, userID uuid.UUID) ([]domain.AmountHistory, error) {
+	rows, err := r.db.DB(ctx).Query(ctx, `
+		SELECT h.id, h.subscription_id, h.transaction_id, h.card_id, h.amount, h.currency,
+		       h.charged_at, h.source, h.created_at
+		FROM subscription_amount_history h
+		JOIN subscriptions s ON s.id = h.subscription_id
+		WHERE s.user_id = $1
+		ORDER BY h.subscription_id, h.charged_at, h.created_at, h.id`, userID)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	return collectHistory(rows)
+}
+
 func (r *amountHistoryRepo) GetLast(ctx context.Context, subscriptionID uuid.UUID) (*domain.AmountHistory, error) {
 	return scanHistory(r.db.DB(ctx).QueryRow(ctx,
 		`SELECT `+ahCols+` FROM subscription_amount_history
-		 WHERE subscription_id = $1 ORDER BY charged_at DESC LIMIT 1`, subscriptionID))
+		 WHERE subscription_id = $1 ORDER BY charged_at DESC, created_at DESC LIMIT 1`, subscriptionID))
 }
 
 // Stats считает count / avg / σ (генеральное СКО) прямо в БД — без парсинга JSONB.
@@ -98,4 +121,38 @@ func (r *amountHistoryRepo) Stats(ctx context.Context, subscriptionID uuid.UUID)
 	}
 	st.Mean, st.StdDev = mean.Decimal, std.Decimal // NULL → 0
 	return st, nil
+}
+
+// GetAllTransactionsBySubscription возвращает операции подписки: те операции пользователя,
+// на которые ссылается история сумм этой подписки (subscription_amount_history.transaction_id).
+// Владелец проверяется прямо в запросе (s.user_id), чужая подписка даёт пустой список.
+func (r *amountHistoryRepo) GetAllTransactionsBySubscription(
+	ctx context.Context, userID, subscriptionID uuid.UUID) ([]txdomain.Transaction, error) {
+
+	rows, err := r.db.DB(ctx).Query(ctx, `
+		SELECT t.id, t.user_id, t.card_id, t.merchant_id, m.name, t.amount, t.currency,
+		       t.transaction_date, t.category, t.is_synthetic, t.created_at,
+		       t.transaction_type, t.status
+		FROM subscription_amount_history h
+		JOIN subscriptions s ON s.id = h.subscription_id
+		JOIN transactions  t ON t.id = h.transaction_id AND t.user_id = s.user_id
+		JOIN merchants     m ON m.id = t.merchant_id
+		WHERE h.subscription_id = $1 AND s.user_id = $2
+		ORDER BY t.transaction_date DESC, t.created_at DESC, t.id`, subscriptionID, userID)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+
+	out := []txdomain.Transaction{}
+	for rows.Next() {
+		var t txdomain.Transaction
+		if err := rows.Scan(&t.ID, &t.UserID, &t.CardID, &t.MerchantID, &t.MerchantName, &t.Amount,
+			&t.Currency, &t.TransactionDate, &t.Category, &t.IsSynthetic, &t.CreatedAt,
+			&t.Type, &t.Status); err != nil {
+			return nil, mapErr(err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }

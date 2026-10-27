@@ -17,8 +17,6 @@ var (
 	ErrSessionExpired      = errors.New("auth: session expired")
 	ErrEmailTaken          = errors.New("auth: email already taken")
 	ErrNotFound            = errors.New("auth: not found")
-	ErrForbidden           = errors.New("auth: forbidden")
-	ErrNotImplemented      = errors.New("auth: not implemented")
 )
 
 // Общий тип ошибки входных данных (platform/validation); Fields: поле -> сообщение

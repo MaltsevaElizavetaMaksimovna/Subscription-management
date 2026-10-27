@@ -25,6 +25,8 @@ import (
 	"subscriptions_analyze/internal/platform/config"
 	"subscriptions_analyze/internal/platform/database"
 	"subscriptions_analyze/internal/platform/logger"
+	subrepo "subscriptions_analyze/internal/subscriptions/repository"
+	subuse "subscriptions_analyze/internal/subscriptions/usecase"
 	txrepo "subscriptions_analyze/internal/transactions/repository"
 	txuse "subscriptions_analyze/internal/transactions/usecase"
 	httpapi "subscriptions_analyze/internal/transport/http"
@@ -125,6 +127,8 @@ func run() error {
 		Auth:         svc,
 		Cards:        &carduse.Service{Tx: txm, Cards: cards},
 		Transactions: &txuse.Service{Tx: txm, Transactions: transactions, Merchants: merchants, Cards: cards, Clock: clk},
+		Subscriptions: &subuse.Service{Tx: txm, Subs: subrepo.NewSubscriptionRepository(txm),
+			Amounts: subrepo.NewAmountHistoryRepository(txm), Merchants: merchants, Cards: cards, Clock: clk},
 		Generator: &datagenerator.Service{Tx: txm, Cards: cards, Merchants: merchants,
 			Transactions: transactions, Clock: clk},
 		Authn:   &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},

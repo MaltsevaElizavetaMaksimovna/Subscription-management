@@ -1,0 +1,356 @@
+// Package usecase модуля subscriptions: просмотр, ручное добавление и редактирование подписок,
+// их история и операции. user_id всегда приходит от вызывающего (из JWT).
+package usecase
+
+import (
+	"context"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
+
+	carddomain "subscriptions_analyze/internal/cards/domain"
+	"subscriptions_analyze/internal/platform/clock"
+	"subscriptions_analyze/internal/platform/validation"
+	"subscriptions_analyze/internal/subscriptions/domain"
+	txdomain "subscriptions_analyze/internal/transactions/domain"
+)
+
+const (
+	maxMerchantRunes    = 255
+	maxExplanationRunes = 1000
+	// maxAmount — предел NUMERIC(12,2): 10 цифр до запятой.
+	maxAmountStr = "10000000000"
+)
+
+var (
+	last4Re    = regexp.MustCompile(`^[0-9]{4}$`)
+	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
+	maxAmount  = decimal.RequireFromString(maxAmountStr)
+)
+
+// TxRunner выполняет fn в одной транзакции БД.
+type TxRunner interface {
+	WithTx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// Service — сценарии подписок.
+type Service struct {
+	Tx        TxRunner
+	Subs      domain.SubscriptionRepository
+	Amounts   domain.AmountHistoryRepository
+	Merchants txdomain.MerchantRepository
+	Cards     carddomain.CardRepository
+	Clock     clock.Clock
+}
+
+// Item — подписка вместе с вычисленным отображаемым статусом.
+type Item struct {
+	domain.Subscription
+	Status domain.Status
+}
+
+// ItemWithHistory — подписка с историей списаний.
+type ItemWithHistory struct {
+	Item
+	History []domain.AmountHistory
+}
+
+func (s *Service) today() time.Time { return s.Clock.Now().UTC().Truncate(24 * time.Hour) }
+
+func (s *Service) item(sub domain.Subscription) Item {
+	return Item{Subscription: sub, Status: sub.DisplayStatus(s.today())}
+}
+
+// List возвращает подписки пользователя с отображаемым статусом.
+func (s *Service) List(ctx context.Context, userID uuid.UUID, f domain.SubscriptionFilter) ([]Item, error) {
+	subs, err := s.Subs.List(ctx, userID, f)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Item, 0, len(subs))
+	for _, sub := range subs {
+		out = append(out, s.item(sub))
+	}
+	return out, nil
+}
+
+// Get возвращает подписку пользователя; чужая или несуществующая — domain.ErrNotFound.
+func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (*Item, error) {
+	sub, err := s.Subs.GetByID(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	it := s.item(*sub)
+	return &it, nil
+}
+
+// History — история списаний подписки. Сначала проверяется, что подписка принадлежит пользователю.
+func (s *Service) History(ctx context.Context, userID, id uuid.UUID) ([]domain.AmountHistory, error) {
+	if _, err := s.Subs.GetByID(ctx, userID, id); err != nil {
+		return nil, err
+	}
+	return s.Amounts.ListBySubscription(ctx, id)
+}
+
+// Transactions — операции подписки (по ссылкам из истории). Подписка проверяется на владельца.
+func (s *Service) Transactions(ctx context.Context, userID, id uuid.UUID) ([]txdomain.Transaction, error) {
+	if _, err := s.Subs.GetByID(ctx, userID, id); err != nil {
+		return nil, err
+	}
+	return s.Amounts.GetAllTransactionsBySubscription(ctx, userID, id)
+}
+
+// ListWithHistory — подписки пользователя вместе с историями (2 запроса вместо N+1).
+func (s *Service) ListWithHistory(ctx context.Context, userID uuid.UUID, f domain.SubscriptionFilter) ([]ItemWithHistory, error) {
+	items, err := s.List(ctx, userID, f)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.Amounts.ListByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	bySub := make(map[uuid.UUID][]domain.AmountHistory, len(items))
+	for _, h := range all {
+		bySub[h.SubscriptionID] = append(bySub[h.SubscriptionID], h)
+	}
+	out := make([]ItemWithHistory, 0, len(items))
+	for _, it := range items {
+		h := bySub[it.ID]
+		if h == nil {
+			h = []domain.AmountHistory{}
+		}
+		out = append(out, ItemWithHistory{Item: it, History: h})
+	}
+	return out, nil
+}
+
+// CreateInput — ручное добавление подписки.
+type CreateInput struct {
+	MerchantName     string
+	Amount           decimal.Decimal
+	PreviousAmount   *decimal.Decimal
+	Currency         string // пусто -> RUB
+	Cadence          domain.Cadence
+	NextExpectedDate time.Time
+	FirstSeenDate    *time.Time // по умолчанию: LastSeenDate либо сегодня
+	LastSeenDate     *time.Time // если задана — создаётся ручная запись в истории
+	CardID           *uuid.UUID
+	CardLast4        *string
+	IsTrial          bool
+	Explanation      string
+	State            domain.State // пусто → active
+}
+
+// validateAmount: > 0, не больше предела колонки, не более 2 знаков после запятой.
+func validateAmount(field string, a decimal.Decimal, v *validation.Collector) {
+	switch {
+	case a.Sign() <= 0:
+		v.Add(field, "сумма должна быть больше нуля")
+	case a.GreaterThanOrEqual(maxAmount):
+		v.Add(field, "слишком большая сумма")
+	case !a.Round(2).Equal(a):
+		v.Add(field, "не более 2 знаков после запятой")
+	}
+}
+
+func validateExplanation(e string, v *validation.Collector) {
+	if utf8.RuneCountInString(e) > maxExplanationRunes {
+		v.Add("explanation", "слишком длинный текст (максимум 1000 символов)")
+	}
+}
+
+// resolveCard проверяет карту (своя) и согласует card_last4: без явного значения берутся
+// последние цифры карты, при явном — они должны совпадать.
+func (s *Service) resolveCard(ctx context.Context, userID uuid.UUID, cardID *uuid.UUID, last4 *string) (*string, error) {
+	if last4 != nil && !last4Re.MatchString(*last4) {
+		return nil, validation.New("card_last4", "укажите ровно 4 цифры")
+	}
+	if cardID == nil {
+		return last4, nil
+	}
+	c, err := s.Cards.GetByID(ctx, userID, *cardID) // чужая карта -> carddomain.ErrNotFound
+	if err != nil {
+		return nil, err
+	}
+	if last4 != nil && *last4 != c.CardNumber {
+		return nil, validation.New("card_last4", "не совпадает с последними цифрами выбранной карты")
+	}
+	n := c.CardNumber
+	return &n, nil
+}
+
+// CreateManual добавляет подписку вручную (is_manual = true). Если у пользователя уже есть
+// подписка на этого мерчанта с такой же периодичностью — domain.ErrConflict.
+func (s *Service) CreateManual(ctx context.Context, userID uuid.UUID, in CreateInput) (*Item, error) {
+	var v validation.Collector
+	name := strings.TrimSpace(in.MerchantName)
+	switch {
+	case name == "":
+		v.Add("merchant_name", "обязательное поле")
+	case utf8.RuneCountInString(name) > maxMerchantRunes:
+		v.Add("merchant_name", "слишком длинное название (максимум 255 символов)")
+	}
+	validateAmount("amount", in.Amount, &v)
+	if in.PreviousAmount != nil {
+		validateAmount("previous_amount", *in.PreviousAmount, &v)
+	}
+	currency := strings.ToUpper(strings.TrimSpace(in.Currency))
+	if currency == "" {
+		currency = domain.DefaultCurrency
+	} else if !currencyRe.MatchString(currency) {
+		v.Add("currency", "трёхбуквенный код валюты, например RUB")
+	}
+	if !in.Cadence.Valid() {
+		v.Add("cadence", "допустимые значения: weekly, monthly, yearly")
+	}
+	if in.NextExpectedDate.IsZero() {
+		v.Add("next_expected_date", "обязательное поле")
+	}
+	state := in.State
+	if state == "" {
+		state = domain.StateActive
+	} else if !state.Valid() {
+		v.Add("state", "допустимые значения: active, hidden, rejected, pending")
+	}
+	validateExplanation(in.Explanation, &v)
+
+	today := s.today()
+	first, last := today, today
+	switch {
+	case in.FirstSeenDate != nil && in.LastSeenDate != nil:
+		first, last = *in.FirstSeenDate, *in.LastSeenDate
+	case in.FirstSeenDate != nil:
+		first, last = *in.FirstSeenDate, *in.FirstSeenDate
+	case in.LastSeenDate != nil:
+		first, last = *in.LastSeenDate, *in.LastSeenDate
+	}
+	if first.After(last) {
+		v.Add("first_seen_date", "не может быть позже last_seen_date")
+	}
+	if err := v.Err(); err != nil {
+		return nil, err
+	}
+
+	var out *domain.Subscription
+	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
+		last4, err := s.resolveCard(ctx, userID, in.CardID, in.CardLast4)
+		if err != nil {
+			return err
+		}
+		m, err := s.Merchants.GetOrCreateByName(ctx, name)
+		if err != nil {
+			return err
+		}
+		sub := &domain.Subscription{
+			UserID: userID, CardID: in.CardID, MerchantID: m.ID, State: state,
+			IsManual: true, IsTrial: in.IsTrial, ConfidenceScore: decimal.NewFromInt(1),
+			Cadence: in.Cadence, TypicalAmount: in.Amount, PreviousAmount: in.PreviousAmount,
+			Currency: currency, CardLast4: last4,
+			NextExpectedDate: in.NextExpectedDate, FirstSeenDate: first, LastSeenDate: last,
+			Explanation: strings.TrimSpace(in.Explanation),
+		}
+		if err := s.Subs.Create(ctx, sub); err != nil {
+			return err
+		}
+		if in.LastSeenDate != nil { // пользователь указал дату последнего списания → ручная запись в истории
+			h := &domain.AmountHistory{
+				SubscriptionID: sub.ID, CardID: in.CardID, Amount: in.Amount, Currency: currency,
+				ChargedAt: last, Source: domain.SourceManual,
+			}
+			if err := s.Amounts.Upsert(ctx, h); err != nil {
+				return err
+			}
+		}
+		out, err = s.Subs.GetByID(ctx, userID, sub.ID) // с данными мерчанта (JOIN)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	it := s.item(*out)
+	return &it, nil
+}
+
+// ---- редактирование -------------------------------------------------------
+
+// UpdateInput — частичное обновление (nil — поле не меняется).
+// Периодичность и даты первого/последнего списания не редактируются.
+type UpdateInput struct {
+	Amount           *decimal.Decimal
+	PreviousAmount   *decimal.Decimal
+	Currency         *string
+	NextExpectedDate *time.Time
+	State            *domain.State
+	CardID           *uuid.UUID
+	CardLast4        *string
+	IsTrial          *bool
+	Explanation      *string
+}
+
+func (in UpdateInput) empty() bool {
+	return in.Amount == nil && in.PreviousAmount == nil && in.Currency == nil && in.NextExpectedDate == nil &&
+		in.State == nil && in.CardID == nil && in.CardLast4 == nil && in.IsTrial == nil && in.Explanation == nil
+}
+
+// Update меняет подписку пользователя и возвращает её актуальное состояние.
+func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in UpdateInput) (*Item, error) {
+	var v validation.Collector
+	if in.empty() {
+		return nil, validation.New("body", "не указано ни одного поля для обновления")
+	}
+	if in.Amount != nil {
+		validateAmount("amount", *in.Amount, &v)
+	}
+	if in.PreviousAmount != nil {
+		validateAmount("previous_amount", *in.PreviousAmount, &v)
+	}
+	var currency *string
+	if in.Currency != nil {
+		c := strings.ToUpper(strings.TrimSpace(*in.Currency))
+		if !currencyRe.MatchString(c) {
+			v.Add("currency", "трёхбуквенный код валюты, например RUB")
+		}
+		currency = &c
+	}
+	if in.State != nil && !in.State.Valid() {
+		v.Add("state", "допустимые значения: active, hidden, rejected, pending")
+	}
+	var explanation *string
+	if in.Explanation != nil {
+		e := strings.TrimSpace(*in.Explanation)
+		validateExplanation(e, &v)
+		explanation = &e
+	}
+	if err := v.Err(); err != nil {
+		return nil, err
+	}
+
+	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
+		if _, err := s.Subs.GetByID(ctx, userID, id); err != nil { // 404 для чужой подписки
+			return err
+		}
+		last4, err := s.resolveCard(ctx, userID, in.CardID, in.CardLast4)
+		if err != nil {
+			return err
+		}
+		return s.Subs.Update(ctx, userID, id, domain.SubscriptionUpdate{
+			TypicalAmount: in.Amount, PreviousAmount: in.PreviousAmount, Currency: currency,
+			NextExpectedDate: in.NextExpectedDate, State: in.State, CardID: in.CardID, CardLast4: last4,
+			IsTrial: in.IsTrial, Explanation: explanation,
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, userID, id)
+}
+
+// Delete удаляет подписку пользователя вместе с историей (ON DELETE CASCADE).
+func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
+	return s.Subs.Delete(ctx, userID, id)
+}

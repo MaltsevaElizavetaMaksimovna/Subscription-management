@@ -48,7 +48,7 @@ type PasswordHasher interface {
 
 // AccessTokenManager - выпуск и проверка access JWT.
 type AccessTokenManager interface {
-	Issue(userID, sid uuid.UUID, guest bool, now time.Time) (string, AccessClaims, error)
+	Issue(userID, sid uuid.UUID, now time.Time) (string, AccessClaims, error)
 	// Parse возвращает ErrTokenExpired или ErrUnauthorized.
 	Parse(token string, now time.Time) (*AccessClaims, error)
 }
