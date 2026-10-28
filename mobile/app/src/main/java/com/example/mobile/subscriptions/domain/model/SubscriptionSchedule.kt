@@ -22,7 +22,7 @@ fun SubscriptionDTO.chargeDatesIn(month: YearMonth): List<LocalDate> {
             listOf(next_expected_date.plusMonths(months))
         }
 
-        Cadence.ANNUAL -> {
+        Cadence.YEARLY -> {
             val years = (month.year - next_expected_date.year).toLong()
             val date = next_expected_date.plusYears(years)
             if (YearMonth.from(date) == month) listOf(date) else emptyList()

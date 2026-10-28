@@ -10,15 +10,6 @@ import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
 import com.example.mobile.subscriptions.domain.model.SubscriptionStatus
 import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
 
-/**
- * Мок-репозиторий хранит данные в том же виде, в каком их отдаёт сервер (SubscriptionDto), и ведёт себя как сервер:
- * переходы состояний, предыдущее состояние, ошибки при недопустимом переходе.
- * Экраны получают те же SubscriptionDTO, что и раньше, через маппер. Настоящий репозиторий будет отличаться
- * только тем, что берёт SubscriptionDto из сети.
- *
- * [simulateLatency] — необязательная задержка для имитации сети, например `{ delay(300) }`.
- * По умолчанию ответы мгновенные, как и раньше.
- */
 class MockSubscriptionRepository(
     private val simulateLatency: suspend () -> Unit = {}
 ) : SubscriptionRepository {
@@ -47,7 +38,7 @@ class MockSubscriptionRepository(
             SubscriptionStatus.SKIPPED -> when (find(id).stateType) {
                 SubscriptionStateDto.PENDING -> confirmSubscription(id)
                 SubscriptionStateDto.HIDDEN, SubscriptionStateDto.REJECTED -> restoreSubscription(id)
-                else -> Unit // уже активная
+                else -> Unit
             }
 
             SubscriptionStatus.SUGGESTED ->
@@ -75,7 +66,6 @@ class MockSubscriptionRepository(
         }
     }
 
-    // Скрыть можно только активную подписку: находку скрыть нельзя (как на сервере, INVALID_STATE_TRANSITION)
     private suspend fun hide(id: String) {
         simulateLatency()
         change(id, allowedFrom = setOf(SubscriptionStateDto.ACTIVE)) {
@@ -106,7 +96,6 @@ class MockSubscriptionRepository(
         store = data().map { if (it.id == id) transform(it) else it }
     }
 
-    // Статусы (status) заданы как снимок на начало октября 2026, как в макете; настоящий сервер считает их на каждый запрос
     private fun mockData(userId: String): List<SubscriptionDto> = listOf(
         sub(
             id = "1",

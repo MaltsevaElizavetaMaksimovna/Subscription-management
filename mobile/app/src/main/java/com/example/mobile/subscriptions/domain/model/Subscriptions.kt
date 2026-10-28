@@ -5,6 +5,7 @@ import java.time.LocalDate
 data class SubscriptionDTO(
     val id: String,
     val user_id: String,
+
     val merchant_name: String,
     val merchant_icon: String? = null,
     val title: String? = null,
@@ -41,5 +42,5 @@ enum class SubscriptionStatus {
 enum class Cadence {
     WEEKLY,
     MONTHLY,
-    ANNUAL
+    YEARLY
 }

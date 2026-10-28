@@ -2,20 +2,19 @@
 
 package com.example.mobile.subscriptions.data.remote.dto
 
-/** Пользователь. avatar_url и avatar_updated_at появятся после реализации профиля (сейчас в ответе их нет). */
 data class UserDto(
     val id: String,
     val email: String,
     val display_name: String? = null,
     val avatar_url: String? = null,
-    val avatar_updated_at: String? = null, // RFC 3339
-    val created_at: String // RFC 3339, например 2026-10-27T09:15:00.123Z
+    val avatar_updated_at: String? = null,
+    val created_at: String
 )
 
 /** Ответ POST /auth/register, /auth/login, /auth/refresh. Время жизни — в секундах. */
 data class TokensDto(
     val access_token: String,
-    val token_type: String, // «Bearer»
+    val token_type: String,
     val expires_in: Long,
     val refresh_token: String,
     val refresh_expires_in: Long,
@@ -31,8 +30,6 @@ data class SessionDto(
     val ip: String? = null,
     val current: Boolean
 )
-
-// ---------- запросы ----------
 
 /** POST /auth/register: email до 254 (сервер приводит к нижнему регистру), password 8–128, display_name до 100. */
 data class RegisterRequest(
