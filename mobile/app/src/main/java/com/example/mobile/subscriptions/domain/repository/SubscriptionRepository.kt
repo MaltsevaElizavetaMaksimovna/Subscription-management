@@ -8,5 +8,12 @@ interface SubscriptionRepository {
     suspend fun getSubscription(id: String): SubscriptionDTO
 
     suspend fun updateSubscriptionStatus(id: String, status: SubscriptionStatus)
-//    suspend fun sendFeedback(id: String, )
+
+    suspend fun confirmSubscription(id: String) {
+        throw UnsupportedOperationException("confirmSubscription не реализован")
+    }
+
+    suspend fun restoreSubscription(id: String) {
+        throw UnsupportedOperationException("restoreSubscription не реализован")
+    }
 }

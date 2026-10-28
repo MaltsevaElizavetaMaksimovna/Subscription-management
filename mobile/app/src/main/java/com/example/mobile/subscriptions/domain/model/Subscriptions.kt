@@ -5,8 +5,10 @@ import java.time.LocalDate
 data class SubscriptionDTO(
     val id: String,
     val user_id: String,
+
     val merchant_name: String,
     val merchant_icon: String? = null,
+    val title: String? = null,
     val status: SubscriptionStatus,
     val amount: Double,
 
@@ -18,7 +20,7 @@ data class SubscriptionDTO(
     val first_seen_date: LocalDate,
     val last_seen_date: LocalDate,
 
-    val card_last4: String,
+    val card_id: String,
     val isTrial: Boolean = false,
     val explanation: String
 //    val amount_history:
@@ -40,5 +42,5 @@ enum class SubscriptionStatus {
 enum class Cadence {
     WEEKLY,
     MONTHLY,
-    ANNUAL
+    YEARLY
 }

@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 private val CadenceOptions = listOf(
     Cadence.WEEKLY to R.string.filters_cadence_week,
     Cadence.MONTHLY to R.string.filters_cadence_month,
-    Cadence.ANNUAL to R.string.filters_cadence_year
+    Cadence.YEARLY to R.string.filters_cadence_year
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
