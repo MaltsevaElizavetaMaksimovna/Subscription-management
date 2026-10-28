@@ -3,7 +3,7 @@
 package com.example.mobile.subscriptions.data.remote.dto
 
 data class ApiResponse<T>(
-    val data: T?, // null, например, у GET /detection/status, если запусков ещё не было
+    val data: T?,
     val meta: ApiMeta? = null
 )
 
@@ -18,8 +18,8 @@ data class ApiErrorResponse(
 
 data class ApiErrorBody(
     val code: String,
-    val message: String? = null, // на русском, для показа пользователю
-    val details: Map<String, String>? = null // «поле» -> текст; при ошибках не по полям пустой объект
+    val message: String? = null,
+    val details: Map<String, String>? = null
 )
 
 object ApiErrorCode {

@@ -2,11 +2,8 @@
 
 package com.example.mobile.subscriptions.data.remote.dto
 
-// Служебные эндпоинты /synthetic/*: тестовые данные. В боевом приложении результаты показывать не нужно.
-// В ответах могут быть дополнительные поля (trial, events): парсер должен игнорировать неизвестные поля.
-
 data class GenerateCardsRequest(
-    val count: Int? = null, // 1–5
+    val count: Int? = null,
     val seed: Long? = null
 )
 
@@ -16,7 +13,7 @@ data class GenerateCardsResponse(
 )
 
 data class GenerateHistoryRequest(
-    val months: Int? = null, // 6–36, либо from + to
+    val months: Int? = null,
     val from: String? = null,
     val to: String? = null,
     val scenarios: List<String>? = null,
@@ -24,7 +21,6 @@ data class GenerateHistoryRequest(
     val seed: Long? = null
 )
 
-/** cards_used и cards_created в примере спецификации — списки идентификаторов (cards_created пустой, тип элементов проверить по настоящему ответу). */
 data class GenerateHistoryResponse(
     val seed: Long,
     val from: String,
@@ -66,7 +62,6 @@ data class SyntheticScenarioResultDto(
     val subscription: SyntheticSubscriptionDto? = null
 )
 
-/** Эталон для проверки детектора. amount здесь строкой — единственное место, где сумма не число. */
 data class SyntheticSubscriptionDto(
     val expected: Boolean,
     val cadence: String? = null,
@@ -85,7 +80,7 @@ data class SyntheticScenarioInfoDto(
     val kind: String,
     val description: String? = null,
     val subscription: Boolean,
-    val cadence: String? = null // нет у непериодических сценариев
+    val cadence: String? = null
 )
 
 data class SyntheticResetResponse(

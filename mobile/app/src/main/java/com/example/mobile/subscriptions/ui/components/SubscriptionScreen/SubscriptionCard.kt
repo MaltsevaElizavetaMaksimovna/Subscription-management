@@ -157,7 +157,7 @@ private fun MerchantAvatar(name: String) {
 private fun cadenceRes(cadence: Cadence): Int = when (cadence) {
     Cadence.WEEKLY -> R.string.cadence_weekly
     Cadence.MONTHLY -> R.string.cadence_monthly
-    Cadence.ANNUAL -> R.string.cadence_annual
+    Cadence.YEARLY -> R.string.cadence_annual
 }
 
 private data class BadgeStyle(
