@@ -108,7 +108,7 @@ fun SubscriptionCard(
                 Spacer(modifier = Modifier.weight(1f))
 
                 val cadenceText = stringResource(cadenceRes(subscription.cadence))
-                val metaText = subscription.card_last4?.let { last4 ->
+                val metaText = subscription.card_id?.let { last4 ->
                     stringResource(R.string.card_cadence_with_card, cadenceText, last4)
                 } ?: cadenceText
 
@@ -157,7 +157,7 @@ private fun MerchantAvatar(name: String) {
 private fun cadenceRes(cadence: Cadence): Int = when (cadence) {
     Cadence.WEEKLY -> R.string.cadence_weekly
     Cadence.MONTHLY -> R.string.cadence_monthly
-    Cadence.ANNUAL -> R.string.cadence_annual
+    Cadence.YEARLY -> R.string.cadence_annual
 }
 
 private data class BadgeStyle(
@@ -283,6 +283,6 @@ private fun previewSubscription(status: SubscriptionStatus) = SubscriptionDTO(
     next_expected_date = LocalDate.of(2026, 10, 7),
     first_seen_date = LocalDate.of(2024, 5, 7),
     last_seen_date = LocalDate.of(2026, 9, 7),
-    card_last4 = "4417",
+    card_id = "4417",
     explanation = "Preview"
 )
