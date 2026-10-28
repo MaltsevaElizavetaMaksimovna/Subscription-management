@@ -7,6 +7,7 @@ data class SubscriptionDTO(
     val user_id: String,
     val merchant_name: String,
     val merchant_icon: String? = null,
+    val title: String? = null,
     val status: SubscriptionStatus,
     val amount: Double,
 
