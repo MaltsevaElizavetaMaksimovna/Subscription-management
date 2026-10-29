@@ -1,238 +1,335 @@
 package com.example.mobile.subscriptions.data.mock
 
+import com.example.mobile.subscriptions.data.remote.dto.ApiErrorCode
 import com.example.mobile.subscriptions.data.remote.dto.CadenceDto
+import com.example.mobile.subscriptions.data.remote.dto.HistoryItemDto
+import com.example.mobile.subscriptions.data.remote.dto.HistorySourceDto
+import com.example.mobile.subscriptions.data.remote.dto.MonthHistoryDto
+import com.example.mobile.subscriptions.data.remote.dto.MonthHistoryItemDto
+import com.example.mobile.subscriptions.data.remote.dto.MonthSummaryDto
 import com.example.mobile.subscriptions.data.remote.dto.SubscriptionDto
 import com.example.mobile.subscriptions.data.remote.dto.SubscriptionStateDto
 import com.example.mobile.subscriptions.data.remote.dto.SubscriptionStatusDto
+import com.example.mobile.subscriptions.data.remote.dto.displayTitle
+import com.example.mobile.subscriptions.data.remote.dto.sourceType
 import com.example.mobile.subscriptions.data.remote.dto.stateType
+import com.example.mobile.subscriptions.data.remote.dto.toLocalDate
+import com.example.mobile.subscriptions.data.remote.mapper.toDomain
 import com.example.mobile.subscriptions.data.remote.mapper.toUi
+import com.example.mobile.subscriptions.data.repository.CachingSubscriptionRepository
+import com.example.mobile.subscriptions.data.repository.SubscriptionAction
+import com.example.mobile.subscriptions.domain.error.ApiException
+import com.example.mobile.subscriptions.domain.model.DEFAULT_CURRENCY
+import com.example.mobile.subscriptions.domain.model.MonthHistory
+import com.example.mobile.subscriptions.domain.model.OVERDUE_GRACE_DAYS
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
-import com.example.mobile.subscriptions.domain.model.SubscriptionStatus
-import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
+import com.example.mobile.subscriptions.domain.model.chargeDatesIn
+import com.example.mobile.subscriptions.domain.model.isChargedAround
+import com.example.mobile.subscriptions.domain.model.sumMoney
+import com.example.mobile.subscriptions.domain.time.AppClock
+import com.example.mobile.subscriptions.domain.time.UtcClock
+import java.time.LocalDate
+import java.time.YearMonth
 
 class MockSubscriptionRepository(
+    private val clock: AppClock = UtcClock,
+    private val failWith: (operation: String) -> ApiException? = { null },
     private val simulateLatency: suspend () -> Unit = {}
-) : SubscriptionRepository {
+) : CachingSubscriptionRepository() {
 
     private var store: List<SubscriptionDto>? = null
-    private fun data(userId: String = "demo"): List<SubscriptionDto> =
-        store ?: mockData(userId).also { store = it }
+    private var historyStore: Map<String, List<HistoryItemDto>> = emptyMap()
 
-    override suspend fun getSubscriptions(userId: String): List<SubscriptionDTO> {
+
+    override suspend fun fetchAll(): List<SubscriptionDTO> {
         simulateLatency()
-        return data(userId).toUi()
+        fail(OP_LIST)
+        val today = clock.today()
+        return data().map { it.withStatus(today).toUi() }
     }
 
-    override suspend fun getSubscription(id: String): SubscriptionDTO {
+    override suspend fun fetchOne(id: String): SubscriptionDTO {
         simulateLatency()
-        return find(id).toUi()
+        fail(OP_ONE)
+        val dto = find(id).withStatus(clock.today())
+        return dto.copy(history = historyStore[id].orEmpty()).toUi()
     }
 
-    override suspend fun updateSubscriptionStatus(id: String, status: SubscriptionStatus) {
-        when (status) {
-            SubscriptionStatus.HIDDEN -> hide(id)
-            SubscriptionStatus.REJECTED -> reject(id)
-            SubscriptionStatus.PAID,
-            SubscriptionStatus.UPCOMING,
-            SubscriptionStatus.TRIAL,
-            SubscriptionStatus.SKIPPED -> when (find(id).stateType) {
-                SubscriptionStateDto.PENDING -> confirmSubscription(id)
-                SubscriptionStateDto.HIDDEN, SubscriptionStateDto.REJECTED -> restoreSubscription(id)
-                else -> Unit
+    override suspend fun send(id: String, action: SubscriptionAction): SubscriptionDTO {
+        simulateLatency()
+        fail(action.path)
+        val current = find(id)
+        val updated = when (action) {
+            SubscriptionAction.CONFIRM ->
+                current.moveFrom(SubscriptionStateDto.PENDING) {
+                    it.copy(state = SubscriptionStateDto.ACTIVE.value, previous_state = null)
+                }
+
+            SubscriptionAction.HIDE ->
+                current.moveFrom(SubscriptionStateDto.ACTIVE) {
+                    it.copy(state = SubscriptionStateDto.HIDDEN.value, previous_state = it.state)
+                }
+
+            SubscriptionAction.REJECT ->
+                current.moveFrom(SubscriptionStateDto.ACTIVE, SubscriptionStateDto.PENDING) {
+                    it.copy(state = SubscriptionStateDto.REJECTED.value, previous_state = it.state)
+                }
+
+            SubscriptionAction.RESTORE ->
+                current.moveFrom(SubscriptionStateDto.HIDDEN, SubscriptionStateDto.REJECTED) {
+                    it.copy(
+                        state = it.previous_state ?: SubscriptionStateDto.ACTIVE.value,
+                        previous_state = null
+                    )
+                }
+        }
+        store = data().map { if (it.id == id) updated else it }
+        return updated.withStatus(clock.today()).toUi()
+    }
+
+    override suspend fun getMonthHistory(month: YearMonth): MonthHistory {
+        simulateLatency()
+        fail(OP_HISTORY)
+        val today = clock.today()
+
+        val items = mutableListOf<MonthHistoryItemDto>()
+        val spent = mutableListOf<Double>()
+        val overdue = mutableListOf<Double>()
+        val upcoming = mutableListOf<Double>()
+
+        for (dto in data().filter { it.stateType == SubscriptionStateDto.ACTIVE }) {
+            val sub = dto.withStatus(today).toUi()
+            val facts = historyStore[dto.id].orEmpty()
+                .filter { it.sourceType != HistorySourceDto.CORRECTED }
+            val factDates = facts.map { it.charged_at.toLocalDate() }
+
+            facts.filter { YearMonth.from(it.charged_at.toLocalDate()) == month }.forEach { fact ->
+                items += MonthHistoryItemDto(
+                    id = fact.id,
+                    subscription_id = dto.id,
+                    title = dto.displayTitle,
+                    kind = "charged",
+                    date = fact.charged_at,
+                    amount = fact.amount,
+                    currency = fact.currency,
+                    card_last4 = dto.card_last4
+                )
+                spent += fact.amount
             }
 
-            SubscriptionStatus.SUGGESTED ->
-                throw IllegalArgumentException("Статус SUGGESTED задаёт сервер")
+            for (date in sub.chargeDatesIn(month)) {
+                if (isChargedAround(date, factDates)) continue
+                if (date.isBefore(today.minusDays(OVERDUE_GRACE_DAYS))) {
+                    items += MonthHistoryItemDto(
+                        id = null,
+                        subscription_id = dto.id,
+                        title = dto.displayTitle,
+                        kind = "overdue",
+                        date = date.toString(),
+                        amount = dto.amount,
+                        currency = dto.currency,
+                        card_last4 = dto.card_last4
+                    )
+                    overdue += dto.amount
+                } else {
+                    upcoming += dto.amount
+                }
+            }
         }
-    }
 
-    override suspend fun confirmSubscription(id: String) {
-        simulateLatency()
-        change(id, allowedFrom = setOf(SubscriptionStateDto.PENDING)) {
-            it.copy(state = SubscriptionStateDto.ACTIVE.value, previous_state = null)
-        }
-    }
-
-    override suspend fun restoreSubscription(id: String) {
-        simulateLatency()
-        change(
-            id,
-            allowedFrom = setOf(SubscriptionStateDto.HIDDEN, SubscriptionStateDto.REJECTED)
-        ) {
-            it.copy(
-                state = it.previous_state ?: SubscriptionStateDto.ACTIVE.value,
-                previous_state = null
+        return MonthHistoryDto(
+            month = month.toString(),
+            items = items.sortedBy { it.date },
+            summary = listOf(
+                MonthSummaryDto(
+                    DEFAULT_CURRENCY,
+                    spent.sumMoney(),
+                    upcoming.sumMoney(),
+                    overdue.sumMoney()
+                )
             )
-        }
+        ).toDomain()
     }
 
-    private suspend fun hide(id: String) {
-        simulateLatency()
-        change(id, allowedFrom = setOf(SubscriptionStateDto.ACTIVE)) {
-            it.copy(state = SubscriptionStateDto.HIDDEN.value, previous_state = it.state)
-        }
-    }
-
-    private suspend fun reject(id: String) {
-        simulateLatency()
-        change(id, allowedFrom = setOf(SubscriptionStateDto.ACTIVE, SubscriptionStateDto.PENDING)) {
-            it.copy(state = SubscriptionStateDto.REJECTED.value, previous_state = it.state)
-        }
-    }
+    private fun data(): List<SubscriptionDto> = store ?: seed().also { store = it }
 
     private fun find(id: String): SubscriptionDto =
         data().firstOrNull { it.id == id }
-            ?: throw NoSuchElementException("SUBSCRIPTION_NOT_FOUND: $id")
+            ?: throw ApiException(ApiErrorCode.SUBSCRIPTION_NOT_FOUND, "Подписка не найдена")
 
-    private fun change(
-        id: String,
-        allowedFrom: Set<SubscriptionStateDto>,
-        transform: (SubscriptionDto) -> SubscriptionDto
-    ) {
-        val current = find(id)
-        check(current.stateType in allowedFrom) {
-            "INVALID_STATE_TRANSITION: из состояния ${current.state}"
-        }
-        store = data().map { if (it.id == id) transform(it) else it }
+    private fun fail(operation: String) {
+        failWith(operation)?.let { throw it }
     }
 
-    private fun mockData(userId: String): List<SubscriptionDto> = listOf(
-        sub(
-            id = "1",
-            userId = userId,
-            name = "Подкасты Pro",
-            status = SubscriptionStatusDto.UPCOMING,
-            amount = 100.0,
-            cadence = CadenceDto.WEEKLY,
-            confidence = 0.98,
-            next = "2026-10-07",
-            first = "2024-05-07",
-            last = "2026-09-30",
-            card = "9082",
-            explanation = "Стабильный интервал 7 дней, сумма без изменений"
+    private fun SubscriptionDto.moveFrom(
+        vararg allowed: SubscriptionStateDto,
+        transform: (SubscriptionDto) -> SubscriptionDto
+    ): SubscriptionDto {
+        if (stateType !in allowed) {
+            throw ApiException(
+                ApiErrorCode.INVALID_STATE_TRANSITION,
+                "Это действие недоступно для подписки в текущем состоянии"
+            )
+        }
+        return transform(this)
+    }
+
+    private fun SubscriptionDto.withStatus(today: LocalDate): SubscriptionDto {
+        val next = next_expected_date.toLocalDate()
+        val status = when {
+            next.isBefore(today.minusDays(OVERDUE_GRACE_DAYS)) -> SubscriptionStatusDto.SKIPPED
+            is_trial -> SubscriptionStatusDto.TRIAL
+            !next.isAfter(today.plusDays(7)) -> SubscriptionStatusDto.UPCOMING
+            else -> SubscriptionStatusDto.PAID
+        }
+        return copy(status = status.value)
+    }
+
+    private class Spec(
+        val id: String,
+        val name: String,
+        val cadence: CadenceDto,
+        val amount: Double,
+        val confidence: Double,
+        val card: String,
+        val explanation: String,
+        val daysSinceLast: Int,
+        val charges: Int,
+        val previous: Double? = null,
+        val state: SubscriptionStateDto = SubscriptionStateDto.ACTIVE,
+        val trial: Boolean = false,
+        val missedFromEnd: Set<Int> = emptySet(),
+        val nextInDays: Int? = null
+    )
+
+    private fun specs(): List<Spec> = listOf(
+        Spec(
+            id = "1", name = "Подкасты Pro", cadence = CadenceDto.WEEKLY, amount = 100.0,
+            confidence = 0.98, card = "9082",
+            explanation = "Стабильный интервал 7 дней, сумма без изменений",
+            daysSinceLast = 3, charges = 14, missedFromEnd = setOf(6)
         ),
-        sub(
-            id = "2",
-            userId = userId,
-            name = "ИгроПасс",
-            status = SubscriptionStatusDto.TRIAL,
-            amount = 699.0,
-            cadence = CadenceDto.MONTHLY,
-            confidence = 0.84,
-            next = "2026-10-14",
-            first = "2026-09-14",
-            last = "2026-09-14",
-            card = "9082",
-            trial = true,
-            explanation = "Пробный период заканчивается 14 октября"
+        Spec(
+            id = "2", name = "ИгроПасс", cadence = CadenceDto.MONTHLY, amount = 699.0,
+            confidence = 0.84, card = "9082", trial = true,
+            explanation = "Пробный период скоро заканчивается",
+            daysSinceLast = 12, charges = 1, nextInDays = 2
         ),
-        sub(
+        Spec(
             id = "3",
-            userId = userId,
             name = "КиноМир",
-            status = SubscriptionStatusDto.UPCOMING,
+            cadence = CadenceDto.MONTHLY,
             amount = 919.0,
             previous = 799.0,
-            cadence = CadenceDto.MONTHLY,
             confidence = 0.86,
-            next = "2026-10-12",
-            first = "2026-05-12",
-            last = "2026-09-12",
             card = "4417",
-            explanation = "Интервал ~30 дней, цена выросла с 799 до 919 ₽"
+            explanation = "Интервал ~30 дней, цена выросла с 799 до 919 ₽",
+            daysSinceLast = 10,
+            charges = 6
         ),
-        sub(
-            id = "4",
-            userId = userId,
-            name = "Учись онлайн",
-            status = SubscriptionStatusDto.UPCOMING,
-            amount = 1490.0,
-            cadence = CadenceDto.YEARLY,
-            confidence = 0.9,
-            next = "2026-10-20",
-            first = "2025-10-20",
-            last = "2025-10-20",
-            card = "4417",
-            explanation = "Ежегодный платёж, интервал 365 дней"
+        Spec(
+            id = "4", name = "Учись онлайн", cadence = CadenceDto.YEARLY, amount = 1490.0,
+            confidence = 0.9, card = "4417",
+            explanation = "Ежегодный платёж, интервал 365 дней",
+            daysSinceLast = 40, charges = 2
         ),
-        sub(
-            id = "5",
-            userId = userId,
-            name = "Читалка",
-            state = SubscriptionStateDto.PENDING,
-            status = SubscriptionStatusDto.UPCOMING,
-            amount = 292.0,
-            cadence = CadenceDto.MONTHLY,
-            confidence = 0.4,
-            next = "2026-10-25",
-            first = "2026-05-25",
-            last = "2026-09-25",
-            card = "9082",
-            explanation = "5 платежей за 5 месяцев, сумма почти не меняется"
+        Spec(
+            id = "5", name = "Читалка", cadence = CadenceDto.MONTHLY, amount = 292.0,
+            confidence = 0.4, card = "9082", state = SubscriptionStateDto.PENDING,
+            explanation = "5 платежей за 5 месяцев, сумма почти не меняется",
+            daysSinceLast = 3, charges = 5
         ),
-        sub(
-            id = "6",
-            userId = userId,
-            name = "Музыка+",
-            status = SubscriptionStatusDto.PAID,
-            amount = 450.0,
-            cadence = CadenceDto.MONTHLY,
-            confidence = 0.97,
-            next = "2026-11-01",
-            first = "2025-03-01",
-            last = "2026-10-01",
-            card = "4417",
-            explanation = "Стабильный интервал 30 дней, сумма без изменений"
+        Spec(
+            id = "6", name = "Музыка+", cadence = CadenceDto.MONTHLY, amount = 450.0,
+            confidence = 0.97, card = "4417",
+            explanation = "Стабильный интервал 30 дней, сумма без изменений",
+            daysSinceLast = 27, charges = 8
         ),
-        sub(
-            id = "7",
-            userId = userId,
-            name = "ОблакоБокс",
-            status = SubscriptionStatusDto.PAID,
-            amount = 750.0,
-            cadence = CadenceDto.MONTHLY,
-            confidence = 0.98,
-            next = "2026-11-03",
-            first = "2026-05-03",
-            last = "2026-10-03",
-            card = "4417",
-            explanation = "6 платежей, интервал 30 дней, сумма без изменений"
+        Spec(
+            id = "7", name = "ОблакоБокс", cadence = CadenceDto.MONTHLY, amount = 750.0,
+            confidence = 0.98, card = "4417",
+            explanation = "6 платежей, интервал 30 дней, сумма без изменений",
+            daysSinceLast = 12, charges = 6
+        ),
+        Spec(
+            id = "8", name = "СпортКлуб", cadence = CadenceDto.MONTHLY, amount = 1200.0,
+            confidence = 0.88, card = "9082",
+            explanation = "Ежемесячные списания, последнее не найдено",
+            daysSinceLast = 36, charges = 5
         )
     )
 
-    private fun sub(
-        id: String,
-        userId: String,
-        name: String,
-        state: SubscriptionStateDto = SubscriptionStateDto.ACTIVE,
-        status: SubscriptionStatusDto,
-        amount: Double,
-        previous: Double? = null,
-        cadence: CadenceDto,
-        confidence: Double,
-        next: String,
-        first: String,
-        last: String,
-        card: String,
-        trial: Boolean = false,
-        explanation: String
-    ) = SubscriptionDto(
-        id = id,
-        user_id = userId,
-        merchant_name = name,
-        status = status.value,
-        state = state.value,
-        amount = amount,
-        previous_amount = previous,
-        currency = "RUB",
-        cadence = cadence.value,
-        confidence_score = confidence,
-        next_expected_date = next,
-        first_seen_date = first,
-        last_seen_date = last,
-        card_last4 = card,
-        is_trial = trial,
-        is_manual = false,
-        explanation = explanation
-    )
+    private fun seed(): List<SubscriptionDto> {
+        val today = clock.today()
+        val subscriptions = mutableListOf<SubscriptionDto>()
+        val history = mutableMapOf<String, List<HistoryItemDto>>()
+        for (spec in specs()) {
+            val (subscription, items) = build(spec, today)
+            subscriptions += subscription
+            history[spec.id] = items
+        }
+        historyStore = history
+        return subscriptions
+    }
+
+    private fun build(spec: Spec, today: LocalDate): Pair<SubscriptionDto, List<HistoryItemDto>> {
+        val last = alignAnchor(today.minusDays(spec.daysSinceLast.toLong()), spec.cadence)
+        val dates = (0 until spec.charges)
+            .filterNot { it in spec.missedFromEnd }
+            .map { back -> last.plusCycles(spec.cadence, -back.toLong()) }
+            .sorted()
+        val firstSeen = dates.first()
+        val lastSeen = dates.last()
+        val next = spec.nextInDays?.let { today.plusDays(it.toLong()) }
+            ?: lastSeen.plusCycles(spec.cadence, 1)
+
+        val items = if (spec.trial) emptyList() else dates.mapIndexed { index, date ->
+            HistoryItemDto(
+                id = "h-${spec.id}-$index",
+                subscription_id = spec.id,
+                amount = if (spec.previous != null && date != lastSeen) spec.previous else spec.amount,
+                currency = DEFAULT_CURRENCY,
+                charged_at = date.toString(),
+                source = HistorySourceDto.DETECTED.value
+            )
+        }
+
+        val subscription = SubscriptionDto(
+            id = spec.id,
+            user_id = USER_ID,
+            merchant_name = spec.name,
+            status = SubscriptionStatusDto.PAID.value,
+            state = spec.state.value,
+            amount = spec.amount,
+            previous_amount = spec.previous,
+            currency = DEFAULT_CURRENCY,
+            cadence = spec.cadence.value,
+            confidence_score = spec.confidence,
+            next_expected_date = next.toString(),
+            first_seen_date = firstSeen.toString(),
+            last_seen_date = lastSeen.toString(),
+            card_last4 = spec.card,
+            is_trial = spec.trial,
+            is_manual = false,
+            explanation = spec.explanation
+        )
+        return subscription to items
+    }
+
+    private fun alignAnchor(date: LocalDate, cadence: CadenceDto): LocalDate =
+        if (cadence != CadenceDto.WEEKLY && date.dayOfMonth > 28) date.withDayOfMonth(28) else date
+
+    private fun LocalDate.plusCycles(cadence: CadenceDto, count: Long): LocalDate = when (cadence) {
+        CadenceDto.WEEKLY -> plusWeeks(count)
+        CadenceDto.MONTHLY -> plusMonths(count)
+        CadenceDto.YEARLY -> plusYears(count)
+        CadenceDto.UNKNOWN -> this
+    }
+
+    private companion object {
+        const val USER_ID = "demo"
+        const val OP_LIST = "subscriptions"
+        const val OP_ONE = "subscription"
+        const val OP_HISTORY = "history"
+    }
 }

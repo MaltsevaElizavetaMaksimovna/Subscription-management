@@ -1,19 +1,27 @@
 package com.example.mobile.subscriptions.domain.repository
 
+import com.example.mobile.subscriptions.domain.model.MonthHistory
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
-import com.example.mobile.subscriptions.domain.model.SubscriptionStatus
+import kotlinx.coroutines.flow.StateFlow
+import java.time.YearMonth
 
 interface SubscriptionRepository {
-    suspend fun getSubscriptions(userId: String): List<SubscriptionDTO>
+
+    val subscriptions: StateFlow<List<SubscriptionDTO>?>
+
+    suspend fun refresh()
+
     suspend fun getSubscription(id: String): SubscriptionDTO
 
-    suspend fun updateSubscriptionStatus(id: String, status: SubscriptionStatus)
+    suspend fun confirm(id: String)
 
-    suspend fun confirmSubscription(id: String) {
-        throw UnsupportedOperationException("confirmSubscription не реализован")
-    }
+    suspend fun hide(id: String)
 
-    suspend fun restoreSubscription(id: String) {
-        throw UnsupportedOperationException("restoreSubscription не реализован")
-    }
+    suspend fun reject(id: String)
+
+    suspend fun restore(id: String)
+
+    suspend fun getMonthHistory(month: YearMonth): MonthHistory
+
+    fun clear()
 }
