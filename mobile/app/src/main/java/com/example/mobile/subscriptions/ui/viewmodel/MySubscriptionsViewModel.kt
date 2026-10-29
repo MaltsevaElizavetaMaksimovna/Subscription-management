@@ -2,17 +2,23 @@ package com.example.mobile.subscriptions.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mobile.subscriptions.domain.error.toUserMessage
 import com.example.mobile.subscriptions.domain.model.SortOption
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
 import com.example.mobile.subscriptions.domain.model.SubscriptionStatus
+import com.example.mobile.subscriptions.domain.model.isInMainLists
 import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlin.collections.sorted
 
 sealed interface MySubscriptionsUiState {
     data object Loading : MySubscriptionsUiState
@@ -25,14 +31,6 @@ sealed interface MySubscriptionsUiState {
 
     data object Error : MySubscriptionsUiState
 }
-
-private const val DEMO_USER_ID = "demo"
-
-private val NOT_IN_LIST_STATUSES = setOf(
-    SubscriptionStatus.HIDDEN,
-    SubscriptionStatus.REJECTED,
-    SubscriptionStatus.SUGGESTED
-)
 
 class MySubscriptionsViewModel(
     private val repository: SubscriptionRepository
@@ -50,31 +48,37 @@ class MySubscriptionsViewModel(
     private val _selectedCard = MutableStateFlow<String?>(null)
     val selectedCard: StateFlow<String?> = _selectedCard.asStateFlow()
 
-    private var allSubscriptions: List<SubscriptionDTO> = emptyList()
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    private var allSubscriptions: List<SubscriptionDTO>? = null
     private var loadJob: Job? = null
 
     init {
+        repository.subscriptions
+            .onEach(::onSubscriptionsChanged)
+            .launchIn(viewModelScope)
         loadSubscriptions()
     }
-
     fun loadSubscriptions() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _uiState.value = MySubscriptionsUiState.Loading
+            val hasData = _uiState.value is MySubscriptionsUiState.Success
+            if (!hasData) _uiState.value = MySubscriptionsUiState.Loading
             try {
-                allSubscriptions = repository.getSubscriptions(DEMO_USER_ID)
-                publishState()
+                repository.refresh()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.value = MySubscriptionsUiState.Error
+                if (hasData) _events.tryEmit(e.toUserMessage()) else _uiState.value = MySubscriptionsUiState.Error
             }
         }
     }
 
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
-        republishIfLoaded()
+        publishState()
     }
 
     fun onSortOptionApplied(option: SortOption) = onSortApplied(option, _selectedCard.value)
@@ -82,41 +86,40 @@ class MySubscriptionsViewModel(
     fun onSortApplied(option: SortOption, card: String?) {
         _sortOption.value = option
         _selectedCard.value = card
-        republishIfLoaded()
+        publishState()
     }
 
-    fun hideSubscription(id: String) = changeStatus(id, SubscriptionStatus.HIDDEN)
+    fun hideSubscription(id: String) = launchAction { repository.hide(id) }
 
-    fun rejectSubscription(id: String) = changeStatus(id, SubscriptionStatus.REJECTED)
+    fun rejectSubscription(id: String) = launchAction { repository.reject(id) }
 
-    private fun changeStatus(id: String, status: SubscriptionStatus) {
-        val previous = allSubscriptions
-        allSubscriptions = previous.map { if (it.id == id) it.copy(status = status) else it }
-        republishIfLoaded()
-
+    private fun launchAction(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                repository.updateSubscriptionStatus(id, status)
+                block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                allSubscriptions = previous
-                republishIfLoaded()
+                _events.tryEmit(e.toUserMessage())
             }
         }
     }
 
-    private fun republishIfLoaded() {
-        if (_uiState.value is MySubscriptionsUiState.Success) publishState()
+    private fun onSubscriptionsChanged(list: List<SubscriptionDTO>?) {
+        allSubscriptions = list
+        if (list == null) {
+            _uiState.value = MySubscriptionsUiState.Loading
+        } else {
+            publishState()
+        }
     }
 
     private fun publishState() {
+        val subscriptions = allSubscriptions ?: return
         val query = _searchQuery.value.trim().lowercase()
 
-        val newFindingsCount = allSubscriptions.count { it.status == SubscriptionStatus.SUGGESTED }
-
-        val tracked = allSubscriptions.filter { it.status !in NOT_IN_LIST_STATUSES }
-        val cards = tracked.map { it.card_id }.distinct().sorted()
+        val tracked = subscriptions.filter { it.status.isInMainLists }
+        val cards = tracked.map { it.card_id }.filter { it.isNotBlank() }.distinct().sorted()
 
         val card = _selectedCard.value?.takeIf { it in cards }
         if (card != _selectedCard.value) _selectedCard.value = card
@@ -127,7 +130,7 @@ class MySubscriptionsViewModel(
                 .filter { card == null || it.card_id == card }
                 .sortedWith(_sortOption.value.comparator),
             availableCards = cards,
-            newFindingsCount = newFindingsCount
+            newFindingsCount = subscriptions.count { it.status == SubscriptionStatus.SUGGESTED }
         )
     }
 }

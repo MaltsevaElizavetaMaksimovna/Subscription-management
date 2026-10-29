@@ -72,6 +72,7 @@ fun SubscriptionsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadSubscriptions()
+        revealedId = null
     }
 
     Box(modifier = modifier.fillMaxSize()) {
