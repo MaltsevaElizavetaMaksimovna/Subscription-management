@@ -19,6 +19,7 @@ data class SubscriptionDto(
     val first_seen_date: String,
     val last_seen_date: String,
     val card_last4: String,
+    val card_id: String? = null,
     val is_trial: Boolean,
     val is_manual: Boolean,
     val explanation: String,
@@ -61,6 +62,5 @@ data class UpdateSubscriptionRequest(
     val next_expected_date: String? = null,
     val card_id: String? = null,
     val is_trial: Boolean? = null,
-    val explanation: String? = null,
-    val state: String? = null
+    val explanation: String? = null
 )

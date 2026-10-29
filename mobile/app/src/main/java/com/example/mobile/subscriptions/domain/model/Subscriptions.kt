@@ -13,7 +13,7 @@ data class SubscriptionDTO(
     val amount: Double,
 
     val previous_amount: Double? = null,
-    val currency: String = "RUB",
+    val currency: String = DEFAULT_CURRENCY,
     val cadence: Cadence,
     val confidence_score: Double,
     val next_expected_date: LocalDate,
@@ -22,11 +22,18 @@ data class SubscriptionDTO(
 
     val card_id: String,
     val isTrial: Boolean = false,
-    val explanation: String
-//    val amount_history:
+    val explanation: String,
+
+    val isManual: Boolean = false,
+    val state: SubscriptionState = SubscriptionState.ACTIVE,
+    val previousState: SubscriptionState? = null,
+    val cardUuid: String? = null,
+    val history: List<HistoryItem>? = null
 ) {
     val isPriceIncreased: Boolean
         get() = previous_amount != null && amount > previous_amount
+
+    val cardLast4: String get() = card_id
 }
 
 enum class SubscriptionStatus {
@@ -39,8 +46,24 @@ enum class SubscriptionStatus {
     SKIPPED,
 }
 
+enum class SubscriptionState {
+    ACTIVE,
+    PENDING,
+    HIDDEN,
+    REJECTED
+}
+
 enum class Cadence {
     WEEKLY,
     MONTHLY,
     YEARLY
 }
+
+private val NOT_IN_MAIN_LIST = setOf(
+    SubscriptionStatus.HIDDEN,
+    SubscriptionStatus.REJECTED,
+    SubscriptionStatus.SUGGESTED
+)
+
+val SubscriptionStatus.isInMainLists: Boolean
+    get() = this !in NOT_IN_MAIN_LIST
