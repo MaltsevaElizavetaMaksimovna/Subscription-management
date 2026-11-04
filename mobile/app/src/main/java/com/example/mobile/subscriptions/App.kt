@@ -2,16 +2,35 @@ package com.example.mobile.subscriptions
 
 import android.app.Application
 import com.example.mobile.subscriptions.di.viewModelModule
+import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
+import com.example.mobile.subscriptions.domain.session.SessionManager
+import com.example.mobile.subscriptions.domain.session.SessionState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 
 class App : Application() {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val sessionManager: SessionManager by inject()
+    private val subscriptionRepository: SubscriptionRepository by inject()
+
     override fun onCreate() {
         super.onCreate()
 
         startKoin {
             androidContext(this@App)
             modules(listOf(viewModelModule))
+        }
+
+        appScope.launch {
+            sessionManager.state.collect { state ->
+                if (state is SessionState.Unauthenticated) subscriptionRepository.clear()
+            }
         }
     }
 }
