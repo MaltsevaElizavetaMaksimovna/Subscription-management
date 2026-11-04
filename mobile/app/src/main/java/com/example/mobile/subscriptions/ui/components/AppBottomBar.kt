@@ -12,9 +12,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.example.mobile.subscriptions.navigation.BottomNavItem
+import com.example.mobile.subscriptions.navigation.HomeRoute
 
 @Composable
 fun AppBottomBar(
@@ -42,7 +42,7 @@ fun AppBottomBar(
                 ),
                 onClick = {
                     navController.navigate(item.route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        popUpTo(HomeRoute) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
                     }
