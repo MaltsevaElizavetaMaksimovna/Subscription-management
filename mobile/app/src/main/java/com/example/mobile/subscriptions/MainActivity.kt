@@ -6,10 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.mobile.subscriptions.domain.session.SessionManager
 import com.example.mobile.subscriptions.ui.activity.MainScreen
 import com.example.mobile.subscriptions.ui.theme.SubscriptionsTheme
+import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
+
+    private val sessionManager: SessionManager by inject()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -19,7 +24,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SubscriptionsTheme {
-                MainScreen()
+                MainScreen(sessionState = sessionManager.state)
             }
         }
     }

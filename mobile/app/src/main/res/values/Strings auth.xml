@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="auth_login_title">Вход</string>
+    <string name="auth_register_title">Регистрация</string>
+
+    <string name="auth_email_label">Почта</string>
+    <string name="auth_password_label">Пароль</string>
+    <string name="auth_password_confirm_label">Повторите пароль</string>
+    <string name="auth_name_label">Имя (необязательно)</string>
+
+    <string name="auth_login_button">Войти</string>
+    <string name="auth_register_button">Зарегистрироваться</string>
+
+    <string name="auth_no_account">Нет аккаунта?</string>
+    <string name="auth_link_register">Создать аккаунт</string>
+    <string name="auth_have_account">Уже есть аккаунт?</string>
+    <string name="auth_link_login">Войти</string>
+
+    <string name="cd_show_password">Показать пароль</string>
+    <string name="cd_hide_password">Скрыть пароль</string>
+
+    <string name="auth_error_email_empty">Введите почту</string>
+    <string name="auth_error_email_invalid">Некорректный адрес почты</string>
+    <string name="auth_error_password_empty">Введите пароль</string>
+    <string name="auth_error_password_length">Пароль должен быть от 8 до 128 символов</string>
+    <string name="auth_error_passwords_mismatch">Пароли не совпадают</string>
+    <string name="auth_error_name_too_long">Не больше 100 символов</string>
+    <string name="auth_error_invalid_credentials">Неверная почта или пароль</string>
+    <string name="auth_error_email_taken">Эта почта уже зарегистрирована</string>
+    <string name="auth_error_rate_limited">Слишком много попыток, попробуйте позже</string>
+
+    <string name="profile_title">Профиль</string>
+    <string name="profile_logout">Выйти</string>
+
+</resources>

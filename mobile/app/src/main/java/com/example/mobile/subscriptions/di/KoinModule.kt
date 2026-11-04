@@ -10,8 +10,11 @@ import com.example.mobile.subscriptions.domain.session.SessionManager
 import com.example.mobile.subscriptions.domain.session.SessionStorage
 import com.example.mobile.subscriptions.domain.time.AppClock
 import com.example.mobile.subscriptions.domain.time.UtcClock
+import com.example.mobile.subscriptions.ui.viewmodel.LoginViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.MainViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.MySubscriptionsViewModel
+import com.example.mobile.subscriptions.ui.viewmodel.ProfileViewModel
+import com.example.mobile.subscriptions.ui.viewmodel.RegistrationViewModel
 import kotlinx.coroutines.delay
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
@@ -24,9 +27,7 @@ val viewModelModule = module {
     single<SessionManager> { DefaultSessionManager(storage = get()) }
 
     single<AuthRepository> {
-        MockAuthRepository(
-            sessionManager = get(),
-            simulateLatency = { delay(600) })
+        MockAuthRepository(sessionManager = get(), simulateLatency = { delay(600) })
     }
 
     single<SubscriptionRepository> { MockSubscriptionRepository(clock = get()) }
@@ -37,5 +38,17 @@ val viewModelModule = module {
 
     viewModel {
         MySubscriptionsViewModel(get())
+    }
+
+    viewModel {
+        LoginViewModel(get())
+    }
+
+    viewModel {
+        RegistrationViewModel(get())
+    }
+
+    viewModel {
+        ProfileViewModel(get(), get())
     }
 }

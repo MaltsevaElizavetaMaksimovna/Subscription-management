@@ -4,18 +4,34 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import com.example.mobile.subscriptions.ui.activity.CalendarScreen
+import com.example.mobile.subscriptions.ui.activity.LoginScreen
 import com.example.mobile.subscriptions.ui.activity.MySubscriptionsScreen
 import com.example.mobile.subscriptions.ui.activity.NotificationsScreen
+import com.example.mobile.subscriptions.ui.activity.ProfileScreen
+import com.example.mobile.subscriptions.ui.activity.RegistrationScreen
 import com.example.mobile.subscriptions.ui.activity.SubscriptionsScreen
-import com.example.mobile.subscriptions.ui.viewmodel.MySubscriptionsUiState
 
 fun NavGraphBuilder.authGraph(navController: NavHostController) {
     composable<LoginRoute> {
-
+        LoginScreen(
+            onRegisterClick = {
+                navController.navigate(RegistrationRoute) {
+                    launchSingleTop = true
+                }
+            }
+        )
     }
 
     composable<RegistrationRoute> {
-
+        RegistrationScreen(
+            onLoginClick = {
+                if (!navController.popBackStack(LoginRoute, inclusive = false)) {
+                    navController.navigate(LoginRoute) {
+                        launchSingleTop = true
+                    }
+                }
+            }
+        )
     }
 }
 
@@ -98,7 +114,11 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
 
     composable<ChangeRoute> {}
 
-    composable<ProfileRoute> { }
+    composable<ProfileRoute> {
+        ProfileScreen(
+            onBackClick = { navController.popBackStack() }
+        )
+    }
 
     composable<HiddenRoute> {}
 
