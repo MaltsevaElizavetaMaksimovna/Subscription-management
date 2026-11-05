@@ -9,6 +9,8 @@ interface SubscriptionRepository {
 
     val subscriptions: StateFlow<List<SubscriptionDTO>?>
 
+    suspend fun ensureLoaded()
+
     suspend fun refresh()
 
     suspend fun getSubscription(id: String): SubscriptionDTO

@@ -67,7 +67,7 @@ class MySubscriptionsViewModel(
             val hasData = _uiState.value is MySubscriptionsUiState.Success
             if (!hasData) _uiState.value = MySubscriptionsUiState.Loading
             try {
-                repository.refresh()
+                repository.ensureLoaded()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
