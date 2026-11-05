@@ -89,7 +89,7 @@ class MainViewModel(
             val hasData = _uiState.value is MainUiState.Success
             if (!hasData) _uiState.value = MainUiState.Loading
             try {
-                repository.refresh()
+                repository.ensureLoaded()
                 historyCache.clear()
                 fetchHistory(_selectedMonth.value)
             } catch (e: CancellationException) {
