@@ -61,7 +61,6 @@ fun MySubscriptionsScreen(
     var revealedId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        viewModel.loadSubscriptions()
         revealedId = null
     }
 

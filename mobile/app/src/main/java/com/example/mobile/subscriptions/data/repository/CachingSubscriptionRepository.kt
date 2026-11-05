@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class SubscriptionAction(val path: String) {
     CONFIRM("confirm"),
@@ -21,14 +24,24 @@ abstract class CachingSubscriptionRepository : SubscriptionRepository {
     private val _subscriptions = MutableStateFlow<List<SubscriptionDTO>?>(null)
     final override val subscriptions: StateFlow<List<SubscriptionDTO>?> = _subscriptions.asStateFlow()
 
+    private val loadMutex = Mutex()
+
+    private val generation = AtomicInteger(0)
+
     protected abstract suspend fun fetchAll(): List<SubscriptionDTO>
 
     protected abstract suspend fun fetchOne(id: String): SubscriptionDTO
 
     protected abstract suspend fun send(id: String, action: SubscriptionAction): SubscriptionDTO
 
+    final override suspend fun ensureLoaded() {
+        loadMutex.withLock {
+            if (_subscriptions.value == null) load()
+        }
+    }
+
     final override suspend fun refresh() {
-        _subscriptions.value = fetchAll()
+        loadMutex.withLock { load() }
     }
 
     final override suspend fun getSubscription(id: String): SubscriptionDTO =
@@ -51,7 +64,14 @@ abstract class CachingSubscriptionRepository : SubscriptionRepository {
     }
 
     final override fun clear() {
+        generation.incrementAndGet()
         _subscriptions.value = null
+    }
+
+    private suspend fun load() {
+        val startedAt = generation.get()
+        val loaded = fetchAll()
+        if (startedAt == generation.get()) _subscriptions.value = loaded
     }
 
     private suspend fun optimistic(
