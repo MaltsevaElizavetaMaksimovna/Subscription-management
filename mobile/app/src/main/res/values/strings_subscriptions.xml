@@ -118,4 +118,16 @@
 
     <string name="notifications_screen_label">Уведомления</string>
 
+    <string name="alert_price_increased">Цена выросла: было %1$s, стало %2$s · +%3$s (+%4$d%%)</string>
+    <string name="alert_payment_missed">Списание не поступило: ожидали %1$s</string>
+    <string name="alert_trial_until">Пробный период до %1$s · %2$s</string>
+
+    <string name="relative_today">сегодня</string>
+    <string name="relative_tomorrow">завтра</string>
+    <plurals name="relative_days_until">
+        <item quantity="one">через %d день</item>
+        <item quantity="few">через %d дня</item>
+        <item quantity="many">через %d дней</item>
+        <item quantity="other">через %d дня</item>
+    </plurals>
 </resources>
