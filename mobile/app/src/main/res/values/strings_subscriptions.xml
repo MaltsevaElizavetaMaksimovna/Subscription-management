@@ -119,7 +119,7 @@
     <string name="notifications_screen_label">Уведомления</string>
 
     <string name="alert_price_increased">Цена выросла: было %1$s, стало %2$s · +%3$s (+%4$d%%)</string>
-    <string name="alert_payment_missed">Списание не поступило: ожидали %1$s</string>
+    <string name="alert_payment_missed">Списание не прошло: ожидали %1$s</string>
     <string name="alert_trial_until">Пробный период до %1$s · %2$s</string>
 
     <string name="relative_today">сегодня</string>
@@ -130,4 +130,21 @@
         <item quantity="many">через %d дней</item>
         <item quantity="other">через %d дня</item>
     </plurals>
+
+    <string name="details_price_history">История цены</string>
+    <string name="next_charge_label">Следующее списание</string>
+    <string name="next_charge_expected_ago">ожидалось %1$s</string>
+    <string name="relative_yesterday">вчера</string>
+    <plurals name="relative_days_ago">
+        <item quantity="one">%d день назад</item>
+        <item quantity="few">%d дня назад</item>
+        <item quantity="many">%d дней назад</item>
+        <item quantity="other">%d дня назад</item>
+    </plurals>
+    <string-array name="months_full_genitive">
+        <item>января</item><item>февраля</item><item>марта</item>
+        <item>апреля</item><item>мая</item><item>июня</item>
+        <item>июля</item><item>августа</item><item>сентября</item>
+        <item>октября</item><item>ноября</item><item>декабря</item>
+    </string-array>
 </resources>
