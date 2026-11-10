@@ -3,12 +3,14 @@ package com.example.mobile.subscriptions.navigation
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import com.example.mobile.subscriptions.ui.activity.CalendarScreen
 import com.example.mobile.subscriptions.ui.activity.LoginScreen
 import com.example.mobile.subscriptions.ui.activity.MySubscriptionsScreen
 import com.example.mobile.subscriptions.ui.activity.NotificationsScreen
 import com.example.mobile.subscriptions.ui.activity.ProfileScreen
 import com.example.mobile.subscriptions.ui.activity.RegistrationScreen
+import com.example.mobile.subscriptions.ui.activity.SubscriptionDetailsScreen
 import com.example.mobile.subscriptions.ui.activity.SubscriptionsScreen
 
 fun NavGraphBuilder.authGraph(navController: NavHostController) {
@@ -126,7 +128,16 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
 }
 
 fun NavGraphBuilder.detailsGraph(navController: NavHostController) {
-    composable<SubscriptionDetailsRoute> {}
+    composable<SubscriptionDetailsRoute> { entry ->
+        val route = entry.toRoute<SubscriptionDetailsRoute>()
+        SubscriptionDetailsScreen(
+            subscriptionId = route.subscriptionId,
+            onBackClick = { navController.popBackStack() },
+            onEditClick = { id ->
+                navController.navigate(ChangeRoute(id)) { launchSingleTop = true }
+            }
+        )
+    }
 
     composable<RulesRoute> {}
 

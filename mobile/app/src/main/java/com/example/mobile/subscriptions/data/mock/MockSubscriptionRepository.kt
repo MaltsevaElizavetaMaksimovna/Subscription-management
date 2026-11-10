@@ -10,19 +10,25 @@ import com.example.mobile.subscriptions.data.remote.dto.MonthSummaryDto
 import com.example.mobile.subscriptions.data.remote.dto.SubscriptionDto
 import com.example.mobile.subscriptions.data.remote.dto.SubscriptionStateDto
 import com.example.mobile.subscriptions.data.remote.dto.SubscriptionStatusDto
+import com.example.mobile.subscriptions.data.remote.dto.TransactionDto
+import com.example.mobile.subscriptions.data.remote.dto.TransactionStatusDto
+import com.example.mobile.subscriptions.data.remote.dto.TransactionTypeDto
 import com.example.mobile.subscriptions.data.remote.dto.displayTitle
 import com.example.mobile.subscriptions.data.remote.dto.sourceType
 import com.example.mobile.subscriptions.data.remote.dto.stateType
 import com.example.mobile.subscriptions.data.remote.dto.toLocalDate
 import com.example.mobile.subscriptions.data.remote.mapper.toDomain
+import com.example.mobile.subscriptions.data.remote.mapper.toDomainOrNull
 import com.example.mobile.subscriptions.data.remote.mapper.toUi
 import com.example.mobile.subscriptions.data.repository.CachingSubscriptionRepository
 import com.example.mobile.subscriptions.data.repository.SubscriptionAction
 import com.example.mobile.subscriptions.domain.error.ApiException
 import com.example.mobile.subscriptions.domain.model.DEFAULT_CURRENCY
+import com.example.mobile.subscriptions.domain.model.HistoryItem
 import com.example.mobile.subscriptions.domain.model.MonthHistory
 import com.example.mobile.subscriptions.domain.model.OVERDUE_GRACE_DAYS
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
+import com.example.mobile.subscriptions.domain.model.Transaction
 import com.example.mobile.subscriptions.domain.model.chargeDatesIn
 import com.example.mobile.subscriptions.domain.model.isChargedAround
 import com.example.mobile.subscriptions.domain.model.sumMoney
@@ -39,6 +45,7 @@ class MockSubscriptionRepository(
 
     private var store: List<SubscriptionDto>? = null
     private var historyStore: Map<String, List<HistoryItemDto>> = emptyMap()
+    private var refundStore: Map<String, List<TransactionDto>> = emptyMap()
 
 
     override suspend fun fetchAll(): List<SubscriptionDTO> {
@@ -151,6 +158,41 @@ class MockSubscriptionRepository(
         ).toDomain()
     }
 
+    override suspend fun getHistory(id: String): List<HistoryItem> {
+        simulateLatency()
+        fail(OP_SUBSCRIPTION_HISTORY)
+        find(id)
+        return historyStore[id].orEmpty().map { it.toDomain() }
+    }
+
+    override suspend fun getTransactions(id: String): List<Transaction> {
+        simulateLatency()
+        fail(OP_TRANSACTIONS)
+        val dto = find(id)
+
+        val debits = historyStore[id].orEmpty()
+            .filter { it.sourceType != HistorySourceDto.CORRECTED }
+            .map { item ->
+                TransactionDto(
+                    id = item.transaction_id ?: "t-${item.id}",
+                    card_id = item.card_id.orEmpty(),
+                    merchant_name = dto.merchant_name.uppercase(),
+                    amount = item.amount,
+                    currency = item.currency,
+                    transaction_date = item.charged_at,
+                    transaction_type = TransactionTypeDto.DEBIT.value,
+                    status = TransactionStatusDto.COMPLETED.value,
+                    category = null,
+                    is_synthetic = true,
+                    created_at = "${item.charged_at}T09:00:00Z"
+                )
+            }
+
+        return (debits + refundStore[id].orEmpty())
+            .sortedByDescending { it.transaction_date }
+            .mapNotNull { it.toDomainOrNull() }
+    }
+
     private fun data(): List<SubscriptionDto> = store ?: seed().also { store = it }
 
     private fun find(id: String): SubscriptionDto =
@@ -199,7 +241,14 @@ class MockSubscriptionRepository(
         val state: SubscriptionStateDto = SubscriptionStateDto.ACTIVE,
         val trial: Boolean = false,
         val missedFromEnd: Set<Int> = emptySet(),
-        val nextInDays: Int? = null
+        val nextInDays: Int? = null,
+        val refundOfBack: Int? = null
+    )
+
+    private class Built(
+        val subscription: SubscriptionDto,
+        val history: List<HistoryItemDto>,
+        val refunds: List<TransactionDto>
     )
 
     private fun specs(): List<Spec> = listOf(
@@ -225,7 +274,9 @@ class MockSubscriptionRepository(
             card = "4417",
             explanation = "Интервал ~30 дней, цена выросла с 799 до 919 ₽",
             daysSinceLast = 10,
-            charges = 6
+            charges = 6,
+            missedFromEnd = setOf(1),
+            refundOfBack = 2
         ),
         Spec(
             id = "4", name = "Учись онлайн", cadence = CadenceDto.YEARLY, amount = 1490.0,
@@ -263,16 +314,19 @@ class MockSubscriptionRepository(
         val today = clock.today()
         val subscriptions = mutableListOf<SubscriptionDto>()
         val history = mutableMapOf<String, List<HistoryItemDto>>()
+        val refunds = mutableMapOf<String, List<TransactionDto>>()
         for (spec in specs()) {
-            val (subscription, items) = build(spec, today)
-            subscriptions += subscription
-            history[spec.id] = items
+            val built = build(spec, today)
+            subscriptions += built.subscription
+            history[spec.id] = built.history
+            refunds[spec.id] = built.refunds
         }
         historyStore = history
+        refundStore = refunds
         return subscriptions
     }
 
-    private fun build(spec: Spec, today: LocalDate): Pair<SubscriptionDto, List<HistoryItemDto>> {
+    private fun build(spec: Spec, today: LocalDate): Built {
         val last = alignAnchor(today.minusDays(spec.daysSinceLast.toLong()), spec.cadence)
         val dates = (0 until spec.charges)
             .filterNot { it in spec.missedFromEnd }
@@ -282,17 +336,43 @@ class MockSubscriptionRepository(
         val lastSeen = dates.last()
         val next = spec.nextInDays?.let { today.plusDays(it.toLong()) }
             ?: lastSeen.plusCycles(spec.cadence, 1)
+        val cardId = MockCards.idFor(spec.card)
+
+        fun amountOn(date: LocalDate): Double =
+            if (spec.previous != null && date != lastSeen) spec.previous else spec.amount
 
         val items = if (spec.trial) emptyList() else dates.mapIndexed { index, date ->
             HistoryItemDto(
                 id = "h-${spec.id}-$index",
                 subscription_id = spec.id,
-                amount = if (spec.previous != null && date != lastSeen) spec.previous else spec.amount,
+                transaction_id = "t-${spec.id}-$index",
+                card_id = cardId,
+                amount = amountOn(date),
                 currency = DEFAULT_CURRENCY,
                 charged_at = date.toString(),
                 source = HistorySourceDto.DETECTED.value
             )
         }
+
+        val refunds = if (spec.trial) emptyList() else listOfNotNull(
+            spec.refundOfBack?.let { back ->
+                val chargeDate = last.plusCycles(spec.cadence, -back.toLong())
+                val refundDate = chargeDate.plusDays(2)
+                TransactionDto(
+                    id = "t-refund-${spec.id}",
+                    card_id = cardId.orEmpty(),
+                    merchant_name = spec.name.uppercase(),
+                    amount = amountOn(chargeDate),
+                    currency = DEFAULT_CURRENCY,
+                    transaction_date = refundDate.toString(),
+                    transaction_type = TransactionTypeDto.CREDIT.value,
+                    status = TransactionStatusDto.COMPLETED.value,
+                    category = null,
+                    is_synthetic = true,
+                    created_at = "${refundDate}T09:00:00Z"
+                )
+            }
+        )
 
         val subscription = SubscriptionDto(
             id = spec.id,
@@ -309,11 +389,12 @@ class MockSubscriptionRepository(
             first_seen_date = firstSeen.toString(),
             last_seen_date = lastSeen.toString(),
             card_last4 = spec.card,
+            card_id = cardId,
             is_trial = spec.trial,
             is_manual = false,
             explanation = spec.explanation
         )
-        return subscription to items
+        return Built(subscription, items, refunds)
     }
 
     private fun alignAnchor(date: LocalDate, cadence: CadenceDto): LocalDate =
@@ -331,5 +412,7 @@ class MockSubscriptionRepository(
         const val OP_LIST = "subscriptions"
         const val OP_ONE = "subscription"
         const val OP_HISTORY = "history"
+        const val OP_SUBSCRIPTION_HISTORY = "subscription_history"
+        const val OP_TRANSACTIONS = "subscription_transactions"
     }
 }

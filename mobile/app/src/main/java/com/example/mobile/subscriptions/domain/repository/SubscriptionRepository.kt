@@ -1,7 +1,9 @@
 package com.example.mobile.subscriptions.domain.repository
 
+import com.example.mobile.subscriptions.domain.model.HistoryItem
 import com.example.mobile.subscriptions.domain.model.MonthHistory
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
+import com.example.mobile.subscriptions.domain.model.Transaction
 import kotlinx.coroutines.flow.StateFlow
 import java.time.YearMonth
 
@@ -24,6 +26,10 @@ interface SubscriptionRepository {
     suspend fun restore(id: String)
 
     suspend fun getMonthHistory(month: YearMonth): MonthHistory
+
+    suspend fun getHistory(id: String): List<HistoryItem>
+
+    suspend fun getTransactions(id: String): List<Transaction>
 
     fun clear()
 }
