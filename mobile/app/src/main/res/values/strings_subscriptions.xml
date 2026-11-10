@@ -147,4 +147,22 @@
         <item>июля</item><item>августа</item><item>сентября</item>
         <item>октября</item><item>ноября</item><item>декабря</item>
     </string-array>
+
+    <string name="details_screen_title">Подписка</string>
+    <string name="details_error">Не удалось загрузить подписку</string>
+    <string name="details_not_available">Подписка недоступна</string>
+    <string name="details_explanation_title">Почему мы так решили</string>
+    <string name="details_history_title">История платежей</string>
+    <string name="details_history_empty">Операций пока нет</string>
+    <string name="details_history_error">Не удалось загрузить историю платежей</string>
+    <string name="details_history_show_all">Показать все (%1$d)</string>
+    <string name="payment_waiting">Ожидается</string>
+    <string name="payment_not_received">не поступило</string>
+    <string name="payment_refund">Возврат</string>
+    <string name="details_action_not_subscription">Это не подписка</string>
+    <string name="details_action_unhide">Вернуть в список</string>
+    <string name="dialog_reject_title">Это не подписка?</string>
+    <string name="dialog_reject_text">Запись исчезнет из списка, расчётов и уведомлений. История операций сохранится, а решение можно отменить в разделе «Скрытые и отклонённые».</string>
+    <string name="dialog_reject_confirm">Не подписка</string>
+    <string name="dialog_cancel">Отмена</string>
 </resources>
