@@ -118,4 +118,51 @@
 
     <string name="notifications_screen_label">Уведомления</string>
 
+    <string name="alert_price_increased">Цена выросла: было %1$s, стало %2$s · +%3$s (+%4$d%%)</string>
+    <string name="alert_payment_missed">Списание не прошло: ожидали %1$s</string>
+    <string name="alert_trial_until">Пробный период до %1$s · %2$s</string>
+
+    <string name="relative_today">сегодня</string>
+    <string name="relative_tomorrow">завтра</string>
+    <plurals name="relative_days_until">
+        <item quantity="one">через %d день</item>
+        <item quantity="few">через %d дня</item>
+        <item quantity="many">через %d дней</item>
+        <item quantity="other">через %d дня</item>
+    </plurals>
+
+    <string name="details_price_history">История цены</string>
+    <string name="next_charge_label">Следующее списание</string>
+    <string name="next_charge_expected_ago">ожидалось %1$s</string>
+    <string name="relative_yesterday">вчера</string>
+    <plurals name="relative_days_ago">
+        <item quantity="one">%d день назад</item>
+        <item quantity="few">%d дня назад</item>
+        <item quantity="many">%d дней назад</item>
+        <item quantity="other">%d дня назад</item>
+    </plurals>
+    <string-array name="months_full_genitive">
+        <item>января</item><item>февраля</item><item>марта</item>
+        <item>апреля</item><item>мая</item><item>июня</item>
+        <item>июля</item><item>августа</item><item>сентября</item>
+        <item>октября</item><item>ноября</item><item>декабря</item>
+    </string-array>
+
+    <string name="details_screen_title">Подписка</string>
+    <string name="details_error">Не удалось загрузить подписку</string>
+    <string name="details_not_available">Подписка недоступна</string>
+    <string name="details_explanation_title">Почему мы так решили</string>
+    <string name="details_history_title">История платежей</string>
+    <string name="details_history_empty">Операций пока нет</string>
+    <string name="details_history_error">Не удалось загрузить историю платежей</string>
+    <string name="details_history_show_all">Показать все (%1$d)</string>
+    <string name="payment_waiting">Ожидается</string>
+    <string name="payment_not_received">не поступило</string>
+    <string name="payment_refund">Возврат</string>
+    <string name="details_action_not_subscription">Это не подписка</string>
+    <string name="details_action_unhide">Вернуть в список</string>
+    <string name="dialog_reject_title">Это не подписка?</string>
+    <string name="dialog_reject_text">Запись исчезнет из списка, расчётов и уведомлений. История операций сохранится, а решение можно отменить в разделе «Скрытые и отклонённые».</string>
+    <string name="dialog_reject_confirm">Не подписка</string>
+    <string name="dialog_cancel">Отмена</string>
 </resources>

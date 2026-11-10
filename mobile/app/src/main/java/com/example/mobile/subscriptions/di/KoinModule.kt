@@ -1,10 +1,12 @@
 package com.example.mobile.subscriptions.di
 
 import com.example.mobile.subscriptions.data.mock.MockAuthRepository
+import com.example.mobile.subscriptions.data.mock.MockCardRepository
 import com.example.mobile.subscriptions.data.mock.MockSubscriptionRepository
 import com.example.mobile.subscriptions.data.session.DefaultSessionManager
 import com.example.mobile.subscriptions.data.session.SharedPrefsSessionStorage
 import com.example.mobile.subscriptions.domain.repository.AuthRepository
+import com.example.mobile.subscriptions.domain.repository.CardRepository
 import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
 import com.example.mobile.subscriptions.domain.session.SessionManager
 import com.example.mobile.subscriptions.domain.session.SessionStorage
@@ -15,6 +17,7 @@ import com.example.mobile.subscriptions.ui.viewmodel.MainViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.MySubscriptionsViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.ProfileViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.RegistrationViewModel
+import com.example.mobile.subscriptions.ui.viewmodel.SubscriptionDetailsViewModel
 import kotlinx.coroutines.delay
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
@@ -31,6 +34,7 @@ val viewModelModule = module {
     }
 
     single<SubscriptionRepository> { MockSubscriptionRepository(clock = get()) }
+    single<CardRepository> { MockCardRepository() }
 
     viewModel {
         MainViewModel(get(), get())
@@ -50,5 +54,9 @@ val viewModelModule = module {
 
     viewModel {
         ProfileViewModel(get(), get())
+    }
+
+    viewModel { (subscriptionId: String) ->
+        SubscriptionDetailsViewModel(subscriptionId, get(), get(), get())
     }
 }
