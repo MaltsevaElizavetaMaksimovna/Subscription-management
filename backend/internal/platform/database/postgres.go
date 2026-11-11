@@ -39,7 +39,7 @@ func EnsureDatabase(ctx context.Context, cfg config.DatabaseConfig) (created boo
 	if err != nil {
 		return false, fmt.Errorf("connect to server: %w", err)
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 
 	var exists bool
 	if err := conn.QueryRow(ctx,

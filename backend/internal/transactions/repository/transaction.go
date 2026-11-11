@@ -51,7 +51,7 @@ func (r *transactionRepo) CreateBatch(ctx context.Context, txs []domain.Transact
 	}
 
 	br := r.db.DB(ctx).SendBatch(ctx, batch)
-	defer br.Close()
+	defer func() { _ = br.Close() }()
 	for i := range txs {
 		if err := br.QueryRow().Scan(&txs[i].CreatedAt); err != nil {
 			return fmt.Errorf("insert transaction #%d: %w", i, mapErr(err))

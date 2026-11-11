@@ -2,25 +2,14 @@ package usecase
 
 import (
 	"context"
-	"regexp"
 
 	"github.com/google/uuid"
-	"github.com/shopspring/decimal"
 
 	carddomain "subscriptions_analyze/internal/cards/domain"
 	"subscriptions_analyze/internal/platform/clock"
 	"subscriptions_analyze/internal/platform/validation"
 	"subscriptions_analyze/internal/transactions/domain"
 )
-
-const (
-	maxMerchantNameRunes = 255
-	maxCategoryRunes     = 50
-)
-
-var maxAmount = decimal.RequireFromString("9999999999.99")
-
-var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // TxRunner выполняет fn в одной транзакции БД
 type TxRunner interface {
