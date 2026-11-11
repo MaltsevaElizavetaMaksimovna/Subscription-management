@@ -3,7 +3,6 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto; -- gen_random_uuid() для PG < 13
 
 -- users ---------------------------------------------------------------
--- Единственный способ входа - email + пароль (гостей и OAuth нет).
 -- disabled_at: отключённый пользователь не может войти и обновить сессию.
 CREATE TABLE users (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),

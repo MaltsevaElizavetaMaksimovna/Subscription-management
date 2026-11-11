@@ -87,7 +87,7 @@ func GenerateCardsExcluding(rng *rand.Rand, userID uuid.UUID, n int, takenDigits
 		usedDigits[digits] = true
 
 		typ := pickWeighted(rng, cardTypeWeights)
-		bank := "T-Банк" // первая карта всегда основного банка
+		bank := "Т-Банк" // первая карта всегда основного банка
 		if i > 0 {
 			bank = pickWeighted(rng, bankWeights)
 		}
