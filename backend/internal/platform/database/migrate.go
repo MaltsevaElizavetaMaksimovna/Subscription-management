@@ -29,7 +29,7 @@ func (m *Migrator) Up(ctx context.Context) error {
 		return err
 	}
 	db := stdlib.OpenDBFromPool(m.pool)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	if err := goose.UpContext(ctx, db, "."); err != nil {
 		return fmt.Errorf("migrate up: %w", err)
 	}
@@ -42,7 +42,7 @@ func (m *Migrator) Down(ctx context.Context) error {
 		return err
 	}
 	db := stdlib.OpenDBFromPool(m.pool)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	if err := goose.DownContext(ctx, db, "."); err != nil {
 		return fmt.Errorf("migrate down: %w", err)
 	}
@@ -55,7 +55,7 @@ func (m *Migrator) Status(ctx context.Context) error {
 		return err
 	}
 	db := stdlib.OpenDBFromPool(m.pool)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	if err := goose.StatusContext(ctx, db, "."); err != nil {
 		return fmt.Errorf("migrate status: %w", err)
 	}
