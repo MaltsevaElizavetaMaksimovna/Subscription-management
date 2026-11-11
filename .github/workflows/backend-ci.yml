@@ -1,17 +1,28 @@
-name: CI
+name: Backend CI
 
 on:
   push:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
   pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
 
 # Новый коммит в той же ветке/PR отменяет предыдущий незавершённый прогон
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: backend-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+
+# Все шаги `run` выполняются из папки backend
+defaults:
+  run:
+    working-directory: backend
 
 jobs:
   lint:
@@ -22,7 +33,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: go.mod / go.sum актуальны
         run: |
@@ -45,6 +57,7 @@ jobs:
         uses: golangci/golangci-lint-action@v8
         with:
           version: latest
+          working-directory: backend
 
   test:
     name: Test
@@ -54,7 +67,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: go test
         run: go test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./...
@@ -69,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: coverage
-          path: coverage.out
+          path: backend/coverage.out
           retention-days: 7
 
   migrations:
@@ -101,7 +115,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: Собрать migrate
         run: go build -o /tmp/migrate ./cmd/migrate
@@ -128,7 +143,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: go build
         run: go build ./...
@@ -138,7 +154,7 @@ jobs:
       - name: Docker build (без push)
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ./backend
           push: false
           tags: subscriptions-backend:ci
           cache-from: type=gha
@@ -152,7 +168,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: govulncheck
         run: |
