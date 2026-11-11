@@ -17,22 +17,24 @@ type cardHandlers struct {
 }
 
 type cardDTO struct {
-	ID            uuid.UUID `json:"id"`
-	CardNumber    string    `json:"card_number"` // последние 4 цифры
-	CardType      string    `json:"card_type"`
-	PaymentSystem string    `json:"payment_system"`
-	BankName      string    `json:"bank_name"`
-	CardName      *string   `json:"card_name"`
-	IsDefault     bool      `json:"is_default"`
-	IsActive      bool      `json:"is_active"`
-	IsSynthetic   bool      `json:"is_synthetic"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID            uuid.UUID  `json:"id"`
+	CardNumber    string     `json:"card_number"` // последние 4 цифры
+	CardType      string     `json:"card_type"`
+	PaymentSystem string     `json:"payment_system"`
+	BankName      string     `json:"bank_name"`
+	CardName      *string    `json:"card_name"`
+	IsDefault     bool       `json:"is_default"`
+	IsActive      bool       `json:"is_active"`
+	IsSynthetic   bool       `json:"is_synthetic"`
+	IsLinked      bool       `json:"is_linked"`
+	LinkedAt      *time.Time `json:"linked_at"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 func toCardDTO(c carddomain.Card) cardDTO {
 	return cardDTO{ID: c.ID, CardNumber: c.CardNumber, CardType: string(c.CardType), PaymentSystem: string(c.PaymentSystem),
 		BankName: c.BankName, CardName: c.CardName, IsDefault: c.IsDefault, IsActive: c.IsActive,
-		IsSynthetic: c.IsSynthetic, CreatedAt: c.CreatedAt}
+		IsSynthetic: c.IsSynthetic, IsLinked: c.IsLinked, LinkedAt: c.LinkedAt, CreatedAt: c.CreatedAt}
 }
 
 func toCardDTOs(cs []carddomain.Card) []cardDTO {

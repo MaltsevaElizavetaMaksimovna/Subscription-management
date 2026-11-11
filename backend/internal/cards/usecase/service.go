@@ -118,6 +118,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in CreateInput) 
 		c := &domain.Card{
 			UserID: userID, CardNumber: in.CardNumber, CardType: typ, PaymentSystem: ps, BankName: bank,
 			CardName: name, IsActive: true, IsSynthetic: false,
+			IsLinked: true, // ручная карта привязана сразу
 		}
 		if err := s.Cards.Create(ctx, c); err != nil { // создаётся без default — флаг ставится ниже
 			return err

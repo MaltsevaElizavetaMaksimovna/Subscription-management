@@ -3,6 +3,7 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto; -- gen_random_uuid() для PG < 13
 
 -- users ---------------------------------------------------------------
+-- Единственный способ входа - email + пароль (гостей и OAuth нет).
 -- disabled_at: отключённый пользователь не может войти и обновить сессию.
 CREATE TABLE users (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -61,6 +62,11 @@ CREATE TABLE cards (
     is_default     BOOLEAN      NOT NULL DEFAULT FALSE,
     is_active      BOOLEAN      NOT NULL DEFAULT TRUE,
     is_synthetic   BOOLEAN      NOT NULL DEFAULT FALSE,
+    -- is_linked: карта привязана пользователем. Заготовленные при регистрации синтетические карты
+    -- создаются с is_linked = FALSE и видны только в GET /cards/available; вручную добавленные - сразу TRUE.
+    -- Детектор подписок читает операции только привязанных карт.
+    is_linked      BOOLEAN      NOT NULL DEFAULT TRUE,
+    linked_at      TIMESTAMPTZ  NULL,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
@@ -68,6 +74,7 @@ CREATE TABLE cards (
 CREATE INDEX idx_cards_user_active    ON cards (user_id, is_active);
 CREATE INDEX idx_cards_user_default   ON cards (user_id, is_default);
 CREATE INDEX idx_cards_user_synthetic ON cards (user_id, is_synthetic);
+CREATE INDEX idx_cards_user_linked    ON cards (user_id, is_linked);
 
 -- Не более одной карты по умолчанию на пользователя.
 CREATE UNIQUE INDEX uq_cards_user_default ON cards (user_id) WHERE is_default;
@@ -76,10 +83,15 @@ CREATE UNIQUE INDEX uq_cards_user_default ON cards (user_id) WHERE is_default;
 CREATE TABLE merchants (
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name       VARCHAR(255) NOT NULL,
+    -- normalized_name - название для сравнения (регистр, пробелы, пунктуация, суффиксы вроде .COM);
+    -- заполняется приложением (transactions/domain.NormalizeMerchantName). По нему ищутся «те же» получатели.
+    normalized_name VARCHAR(255) NOT NULL DEFAULT '',
     icon_url   VARCHAR(500) NULL,
     created_at TIMESTAMPTZ  NOT NULL DEFAULT now(),
     CONSTRAINT uq_merchants_name UNIQUE (name)
 );
+
+CREATE INDEX idx_merchants_normalized_name ON merchants (normalized_name);
 
 -- transactions --------------------------------------------------------
 -- Направление и статус операции. Сумма (amount) всегда положительная;
@@ -127,6 +139,12 @@ CREATE TABLE subscriptions (
     card_id            UUID          NULL REFERENCES cards(id) ON DELETE SET NULL,
     state              VARCHAR(20)   NOT NULL DEFAULT 'pending'
         CONSTRAINT chk_subscriptions_state CHECK (state IN ('active', 'hidden', 'rejected', 'pending')),
+    -- previous_state - состояние до hide/reject (заполнено только у hidden и rejected); по нему restore.
+    previous_state     VARCHAR(20)   NULL
+        CONSTRAINT chk_subscriptions_previous_state CHECK (previous_state IN ('active', 'hidden', 'rejected', 'pending')),
+    -- title - название для показа, заданное пользователем; NULL -> показывается merchants.name.
+    title              VARCHAR(255)  NULL
+        CONSTRAINT chk_subscriptions_title CHECK (title IS NULL OR btrim(title) <> ''),
     is_manual          BOOLEAN       NOT NULL DEFAULT FALSE,
     is_trial           BOOLEAN       NOT NULL DEFAULT FALSE,
     confidence_score   NUMERIC(4,3)  NOT NULL
@@ -182,10 +200,85 @@ CREATE INDEX idx_sah_subscription_charged_desc
 CREATE INDEX idx_sah_transaction
     ON subscription_amount_history (transaction_id);
 CREATE INDEX idx_sah_card ON subscription_amount_history (card_id);
+
+-- detection_runs ------------------------------------------------------
+-- Запуски поиска подписок. Один активный (queued/running) запуск на пользователя.
+-- found - число новых подписок со state = pending; error - текст без технических подробностей.
+CREATE TABLE detection_runs (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    card_id     UUID        NULL REFERENCES cards(id) ON DELETE SET NULL,
+    status      VARCHAR(10) NOT NULL DEFAULT 'queued'
+        CONSTRAINT chk_detection_runs_status CHECK (status IN ('queued', 'running', 'done', 'failed')),
+    started_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at TIMESTAMPTZ NULL,
+    found       INTEGER     NULL,
+    error       TEXT        NULL
+);
+
+CREATE INDEX idx_detection_runs_user_started ON detection_runs (user_id, started_at DESC);
+CREATE UNIQUE INDEX uq_detection_runs_user_active ON detection_runs (user_id)
+    WHERE status IN ('queued', 'running');
+
+-- device_tokens -------------------------------------------------------
+-- FCM-токены экземпляров приложения. Токен - адрес доставки, а не id устройства:
+-- при смене владельца токена строка переходит к новому пользователю (UPSERT по token).
+-- is_active = FALSE: FCM сообщил, что токен недействителен.
+CREATE TABLE device_tokens (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id      UUID         NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token        VARCHAR(4096) NOT NULL,
+    platform     VARCHAR(10)  NOT NULL DEFAULT 'android'
+        CONSTRAINT chk_device_tokens_platform CHECK (platform IN ('android')),
+    is_active    BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    last_seen_at TIMESTAMPTZ  NULL,
+    CONSTRAINT uq_device_tokens_token UNIQUE (token)
+);
+
+CREATE INDEX idx_device_tokens_user_active ON device_tokens (user_id) WHERE is_active;
+
+-- notification_settings -----------------------------------------------
+-- Одна строка на пользователя; нет строки = все типы включены (значения по умолчанию).
+CREATE TABLE notification_settings (
+    user_id         UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    price_increase  BOOLEAN     NOT NULL DEFAULT TRUE,
+    trial_ending    BOOLEAN     NOT NULL DEFAULT TRUE,
+    missed_charge   BOOLEAN     NOT NULL DEFAULT TRUE,
+    new_finding     BOOLEAN     NOT NULL DEFAULT TRUE,
+    upcoming_charge BOOLEAN     NOT NULL DEFAULT TRUE,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- notification_deliveries ---------------------------------------------
+-- Журнал доставки для идемпотентности: dedup_key = «тип:подписка:дата». Это не история уведомлений
+-- для пользователя: API списка нет. Уникальный ключ не даёт отправить один и тот же push дважды.
+CREATE TABLE notification_deliveries (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID         NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subscription_id UUID         NULL REFERENCES subscriptions(id) ON DELETE SET NULL,
+    type            VARCHAR(20)  NOT NULL
+        CONSTRAINT chk_notification_deliveries_type CHECK (type IN
+            ('price_increase', 'trial_ending', 'missed_charge', 'new_finding', 'upcoming_charge')),
+    dedup_key       VARCHAR(300) NOT NULL,
+    status          VARCHAR(10)  NOT NULL DEFAULT 'pending'
+        CONSTRAINT chk_notification_deliveries_status CHECK (status IN ('pending', 'sent', 'skipped', 'failed')),
+    attempts        INTEGER      NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    sent_at         TIMESTAMPTZ  NULL,
+    CONSTRAINT uq_notification_deliveries_key UNIQUE (user_id, dedup_key)
+);
+
+CREATE INDEX idx_notification_deliveries_created ON notification_deliveries (created_at);
 -- +goose StatementEnd
 
 -- +goose Down
 -- +goose StatementBegin
+DROP TABLE IF EXISTS notification_deliveries;
+DROP TABLE IF EXISTS notification_settings;
+DROP TABLE IF EXISTS device_tokens;
+DROP TABLE IF EXISTS detection_runs;
 DROP TABLE IF EXISTS subscription_amount_history;
 DROP TABLE IF EXISTS subscriptions;
 DROP TABLE IF EXISTS transactions;

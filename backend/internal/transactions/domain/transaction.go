@@ -32,10 +32,12 @@ const (
 
 // Таблица merchants (получатель платежа)
 type Merchant struct {
-	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name"`
-	IconURL   *string   `json:"icon_url,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	// NormalizedName — Name в виде для сравнения (см. NormalizeMerchantName); заполняется репозиторием.
+	NormalizedName string    `json:"normalized_name"`
+	IconURL        *string   `json:"icon_url,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 // Таблица transactions, cardID обязателен
