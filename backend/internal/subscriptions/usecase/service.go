@@ -276,6 +276,52 @@ func (s *Service) CreateManual(ctx context.Context, userID uuid.UUID, in CreateI
 	return &it, nil
 }
 
+// ---- смена статуса --------------------------------------------------------
+
+// ChangeState применяет действие (confirm/hide/reject/restore) к подписке пользователя.
+// Проверка текущего статуса и запись previous_state идут в одной транзакции; чужая или
+// несуществующая подписка - domain.ErrNotFound, недопустимое действие - domain.ErrInvalidTransition.
+func (s *Service) ChangeState(ctx context.Context, userID, id uuid.UUID, action domain.Action) (*Item, error) {
+	if !action.Valid() {
+		return nil, validation.New("action", "допустимые значения: confirm, hide, reject, restore")
+	}
+	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
+		sub, err := s.Subs.GetByID(ctx, userID, id)
+		if err != nil {
+			return err
+		}
+		tr, err := domain.ApplyAction(sub.State, sub.PreviousState, action)
+		if err != nil {
+			return err
+		}
+		return s.Subs.UpdateState(ctx, userID, id, sub.State, tr.State, tr.PreviousState)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, userID, id)
+}
+
+// Confirm: pending -> active.
+func (s *Service) Confirm(ctx context.Context, userID, id uuid.UUID) (*Item, error) {
+	return s.ChangeState(ctx, userID, id, domain.ActionConfirm)
+}
+
+// Hide: active -> hidden.
+func (s *Service) Hide(ctx context.Context, userID, id uuid.UUID) (*Item, error) {
+	return s.ChangeState(ctx, userID, id, domain.ActionHide)
+}
+
+// Reject: pending | active -> rejected.
+func (s *Service) Reject(ctx context.Context, userID, id uuid.UUID) (*Item, error) {
+	return s.ChangeState(ctx, userID, id, domain.ActionReject)
+}
+
+// Restore: hidden | rejected -> прежнее состояние (по умолчанию active).
+func (s *Service) Restore(ctx context.Context, userID, id uuid.UUID) (*Item, error) {
+	return s.ChangeState(ctx, userID, id, domain.ActionRestore)
+}
+
 // ---- редактирование -------------------------------------------------------
 
 // UpdateInput — частичное обновление (nil — поле не меняется).
@@ -285,7 +331,6 @@ type UpdateInput struct {
 	PreviousAmount   *decimal.Decimal
 	Currency         *string
 	NextExpectedDate *time.Time
-	State            *domain.State
 	CardID           *uuid.UUID
 	CardLast4        *string
 	IsTrial          *bool
@@ -294,7 +339,7 @@ type UpdateInput struct {
 
 func (in UpdateInput) empty() bool {
 	return in.Amount == nil && in.PreviousAmount == nil && in.Currency == nil && in.NextExpectedDate == nil &&
-		in.State == nil && in.CardID == nil && in.CardLast4 == nil && in.IsTrial == nil && in.Explanation == nil
+		in.CardID == nil && in.CardLast4 == nil && in.IsTrial == nil && in.Explanation == nil
 }
 
 // Update меняет подписку пользователя и возвращает её актуальное состояние.
@@ -317,9 +362,6 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in UpdateInp
 		}
 		currency = &c
 	}
-	if in.State != nil && !in.State.Valid() {
-		v.Add("state", "допустимые значения: active, hidden, rejected, pending")
-	}
 	var explanation *string
 	if in.Explanation != nil {
 		e := strings.TrimSpace(*in.Explanation)
@@ -340,7 +382,7 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in UpdateInp
 		}
 		return s.Subs.Update(ctx, userID, id, domain.SubscriptionUpdate{
 			TypicalAmount: in.Amount, PreviousAmount: in.PreviousAmount, Currency: currency,
-			NextExpectedDate: in.NextExpectedDate, State: in.State, CardID: in.CardID, CardLast4: last4,
+			NextExpectedDate: in.NextExpectedDate, CardID: in.CardID, CardLast4: last4,
 			IsTrial: in.IsTrial, Explanation: explanation,
 		})
 	})

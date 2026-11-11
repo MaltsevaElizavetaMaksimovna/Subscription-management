@@ -12,6 +12,7 @@ import (
 	"subscriptions_analyze/internal/auth/usecase"
 	carduse "subscriptions_analyze/internal/cards/usecase"
 	datagenerator "subscriptions_analyze/internal/core/data_generator"
+	subdomain "subscriptions_analyze/internal/subscriptions/domain"
 	subuse "subscriptions_analyze/internal/subscriptions/usecase"
 	txuse "subscriptions_analyze/internal/transactions/usecase"
 )
@@ -117,6 +118,11 @@ func NewRouter(d Deps) http.Handler {
 				r.Get("/{id}", subs.get)
 				r.Patch("/{id}", subs.update)
 				r.Delete("/{id}", subs.delete)
+				r.Post("/{id}/confirm", subs.action(subdomain.ActionConfirm))
+				r.Post("/{id}/hide", subs.action(subdomain.ActionHide))
+				r.Post("/{id}/reject", subs.action(subdomain.ActionReject))
+				r.Post("/{id}/restore", subs.action(subdomain.ActionRestore))
+				r.Post("/{id}/state", subs.state)
 				r.Get("/{id}/history", subs.history)
 				r.Get("/{id}/transactions", subs.transactions)
 			})

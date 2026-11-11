@@ -129,8 +129,12 @@ func (r *subscriptionRepo) List(ctx context.Context, userID uuid.UUID, f domain.
 		args = append(args, v)
 		where = append(where, fmt.Sprintf(cond, len(args)))
 	}
-	if f.State != nil {
-		add("s.state = $%d", *f.State)
+	if len(f.States) > 0 {
+		states := make([]string, len(f.States))
+		for i, st := range f.States {
+			states[i] = string(st)
+		}
+		add("s.state = ANY($%d)", states)
 	}
 	if f.Cadence != nil {
 		add("s.cadence = $%d", *f.Cadence)
@@ -179,20 +183,34 @@ func (r *subscriptionRepo) Update(ctx context.Context, userID, id uuid.UUID, u d
 			previous_amount    = COALESCE($4, previous_amount),
 			currency           = COALESCE($5, currency),
 			next_expected_date = COALESCE($6, next_expected_date),
-			state              = COALESCE($7, state),
-			card_id            = COALESCE($8, card_id),
-			card_last4         = COALESCE($9, card_last4),
-			is_trial           = COALESCE($10, is_trial),
-			explanation        = COALESCE($11, explanation),
+			card_id            = COALESCE($7, card_id),
+			card_last4         = COALESCE($8, card_last4),
+			is_trial           = COALESCE($9, is_trial),
+			explanation        = COALESCE($10, explanation),
 			updated_at         = now()
 		WHERE id = $1 AND user_id = $2`,
-		id, userID, amount, nullDecimal(u.PreviousAmount), u.Currency, u.NextExpectedDate, u.State,
+		id, userID, amount, nullDecimal(u.PreviousAmount), u.Currency, u.NextExpectedDate,
 		u.CardID, u.CardLast4, u.IsTrial, u.Explanation)
 	if err != nil {
 		return mapErr(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func (r *subscriptionRepo) UpdateState(ctx context.Context, userID, id uuid.UUID, from, to domain.State, previous *domain.State) error {
+	tag, err := r.db.DB(ctx).Exec(ctx, `
+		UPDATE subscriptions SET state = $4, previous_state = $5, updated_at = now()
+		WHERE id = $1 AND user_id = $2 AND state = $3`,
+		id, userID, from, to, previous)
+	if err != nil {
+		return mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		// Подписка существовала на момент проверки в usecase, значит её состояние успели изменить параллельно.
+		return domain.ErrInvalidTransition
 	}
 	return nil
 }
