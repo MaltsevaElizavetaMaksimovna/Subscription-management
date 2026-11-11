@@ -10,6 +10,14 @@ const (
 	UpcomingWindowDays = 7
 )
 
+// DisplayTitle — название для показа: заданное пользователем, иначе название получателя.
+func (s Subscription) DisplayTitle() string {
+	if s.Title != nil && *s.Title != "" {
+		return *s.Title
+	}
+	return s.MerchantName
+}
+
 func dateOnly(t time.Time) time.Time {
 	y, m, d := t.UTC().Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,6 +36,8 @@ type subscriptionDTO struct {
 
 	MerchantName string  `json:"merchant_name"`
 	MerchantIcon *string `json:"merchant_icon,omitempty"`
+	// Title — название для показа: заданное пользователем, иначе равно merchant_name; не пустое.
+	Title string `json:"title"`
 
 	Status string  `json:"status"`
 	Amount float64 `json:"amount"`
@@ -54,8 +57,10 @@ type subscriptionDTO struct {
 
 	Explanation string `json:"explanation"`
 
-	State    string `json:"state"`
-	IsManual bool   `json:"is_manual"`
+	State string `json:"state"`
+	// PreviousState — состояние до hide/reject (active | pending); null у остальных.
+	PreviousState *string `json:"previous_state"`
+	IsManual      bool    `json:"is_manual"`
 }
 
 func money(d decimal.Decimal) float64 { return d.Round(2).InexactFloat64() }
@@ -70,9 +75,14 @@ func toSubscriptionDTO(it usecase.Item) subscriptionDTO {
 	if it.CardLast4 != nil {
 		last4 = *it.CardLast4
 	}
+	var prevState *string
+	if it.PreviousState != nil {
+		ps := string(*it.PreviousState)
+		prevState = &ps
+	}
 	return subscriptionDTO{
 		ID: it.ID.String(), UserID: it.UserID.String(),
-		MerchantName: it.MerchantName, MerchantIcon: it.MerchantIcon,
+		MerchantName: it.MerchantName, MerchantIcon: it.MerchantIcon, Title: it.DisplayTitle(),
 		Status: string(it.Status), Amount: money(it.TypicalAmount),
 		PreviousAmount: prev, Currency: it.Currency, Cadence: string(it.Cadence),
 		ConfidenceScore:  it.ConfidenceScore.Round(3).InexactFloat64(),
@@ -80,7 +90,7 @@ func toSubscriptionDTO(it usecase.Item) subscriptionDTO {
 		FirstSeenDate:    it.FirstSeenDate.Format(dateLayout),
 		LastSeenDate:     it.LastSeenDate.Format(dateLayout),
 		CardLast4:        last4, IsTrial: it.IsTrial, Explanation: it.Explanation,
-		State: string(it.State), IsManual: it.IsManual,
+		State: string(it.State), PreviousState: prevState, IsManual: it.IsManual,
 	}
 }
 
@@ -143,7 +153,6 @@ type updateSubscriptionRequest struct {
 	PreviousAmount   *json.Number `json:"previous_amount"`
 	Currency         *string      `json:"currency" validate:"omitempty,max=3"`
 	NextExpectedDate *string      `json:"next_expected_date"`
-	State            *string      `json:"state"`
 	CardID           *string      `json:"card_id"`
 	CardLast4        *string      `json:"card_last4" validate:"omitempty,max=4"`
 	IsTrial          *bool        `json:"is_trial"`
@@ -169,15 +178,32 @@ func parseOptDecimal(field string, n *json.Number) (*decimal.Decimal, error) {
 	return &d, nil
 }
 
+// parseStates разбирает state=active или список state=active,pending (без повторов, порядок сохраняется).
+func parseStates(s string) ([]subdomain.State, error) {
+	var out []subdomain.State
+	seen := map[subdomain.State]bool{}
+	for _, part := range strings.Split(s, ",") {
+		st := subdomain.State(strings.TrimSpace(part))
+		if !st.Valid() {
+			return nil, validation.New("state", "допустимые значения: active, hidden, rejected, pending (через запятую)")
+		}
+		if !seen[st] {
+			seen[st] = true
+			out = append(out, st)
+		}
+	}
+	return out, nil
+}
+
 func parseListFilter(r *http.Request) (subdomain.SubscriptionFilter, error) {
 	q := r.URL.Query()
 	var f subdomain.SubscriptionFilter
 	if s := q.Get("state"); s != "" {
-		st := subdomain.State(s)
-		if !st.Valid() {
-			return f, validation.New("state", "допустимые значения: active, hidden, rejected, pending")
+		states, err := parseStates(s)
+		if err != nil {
+			return f, err
 		}
-		f.State = &st
+		f.States = states
 	}
 	if s := q.Get("cadence"); s != "" {
 		c := subdomain.Cadence(s)
@@ -406,12 +432,51 @@ func (req updateSubscriptionRequest) toInput() (usecase.UpdateInput, error) {
 	if in.CardID, err = parseOptUUID("card_id", req.CardID); err != nil {
 		return in, err
 	}
-	if req.State != nil {
-		st := subdomain.State(*req.State)
-		in.State = &st
-	}
 	in.Currency, in.CardLast4, in.IsTrial, in.Explanation = req.Currency, req.CardLast4, req.IsTrial, req.Explanation
 	return in, nil
+}
+
+// POST /subscriptions/{id}/confirm|hide|reject|restore - без тела, ответ 200 с подпиской.
+func (h *subscriptionHandlers) action(a subdomain.Action) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := h.id(w, r)
+		if !ok {
+			return
+		}
+		it, err := h.svc.ChangeState(r.Context(), principal(r).UserID, id, a)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		WriteData(w, r, http.StatusOK, toSubscriptionDTO(*it))
+	}
+}
+
+type stateActionRequest struct {
+	Action string `json:"action" validate:"required"`
+}
+
+// POST /subscriptions/{id}/state {"action": "confirm"|"hide"|"reject"|"restore"} - та же логика одним вызовом.
+func (h *subscriptionHandlers) state(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var req stateActionRequest
+	if err := decodeJSON(w, r, &req, false); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if err := validateStruct(req); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	it, err := h.svc.ChangeState(r.Context(), principal(r).UserID, id, subdomain.Action(req.Action))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	WriteData(w, r, http.StatusOK, toSubscriptionDTO(*it))
 }
 
 // DELETE /subscriptions/{id}
