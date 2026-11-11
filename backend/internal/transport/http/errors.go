@@ -59,6 +59,9 @@ func HandleError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err e
 		WriteError(w, r, http.StatusNotFound, "TRANSACTION_NOT_FOUND", "Операция не найдена", nil)
 	case errors.Is(err, subdomain.ErrNotFound):
 		WriteError(w, r, http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND", "Подписка не найдена", nil)
+	case errors.Is(err, subdomain.ErrInvalidTransition):
+		WriteError(w, r, http.StatusConflict, "INVALID_STATE_TRANSITION",
+			"Это действие недоступно для текущего статуса подписки", nil)
 	case errors.Is(err, subdomain.ErrConflict):
 		WriteError(w, r, http.StatusConflict, "SUBSCRIPTION_EXISTS",
 			"Подписка на этот сервис с такой периодичностью уже существует", nil)

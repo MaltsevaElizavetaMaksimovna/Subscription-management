@@ -25,7 +25,8 @@ func mapErr(err error) error { return database.MapErr(err, domain.ErrNotFound, d
 type rowScanner interface{ Scan(dest ...any) error }
 
 const subSelect = `
-	SELECT s.id, s.user_id, s.card_id, s.merchant_id, m.name, m.icon_url, s.state, s.is_manual, s.is_trial,
+	SELECT s.id, s.user_id, s.card_id, s.merchant_id, m.name, m.icon_url, s.state, s.previous_state, s.title,
+	       s.is_manual, s.is_trial,
 	       s.confidence_score, s.cadence, s.typical_amount, s.previous_amount, s.currency, s.card_last4,
 	       s.next_expected_date, s.first_seen_date, s.last_seen_date, s.explanation, s.created_at, s.updated_at
 	FROM subscriptions s
@@ -35,7 +36,7 @@ func scanSubscription(r rowScanner) (*domain.Subscription, error) {
 	var s domain.Subscription
 	var prev decimal.NullDecimal
 	err := r.Scan(&s.ID, &s.UserID, &s.CardID, &s.MerchantID, &s.MerchantName, &s.MerchantIcon, &s.State,
-		&s.IsManual, &s.IsTrial, &s.ConfidenceScore, &s.Cadence, &s.TypicalAmount, &prev, &s.Currency,
+		&s.PreviousState, &s.Title, &s.IsManual, &s.IsTrial, &s.ConfidenceScore, &s.Cadence, &s.TypicalAmount, &prev, &s.Currency,
 		&s.CardLast4, &s.NextExpectedDate, &s.FirstSeenDate, &s.LastSeenDate, &s.Explanation,
 		&s.CreatedAt, &s.UpdatedAt)
 	if err != nil {
@@ -66,12 +67,13 @@ func applyDefaults(s *domain.Subscription) {
 	}
 }
 
-const subInsertCols = `id, user_id, card_id, merchant_id, state, is_manual, is_trial, confidence_score, cadence,
-	typical_amount, previous_amount, currency, card_last4, next_expected_date, first_seen_date, last_seen_date,
-	explanation`
+const subInsertCols = `id, user_id, card_id, merchant_id, state, previous_state, title, is_manual, is_trial,
+	confidence_score, cadence, typical_amount, previous_amount, currency, card_last4, next_expected_date,
+	first_seen_date, last_seen_date, explanation`
 
 func subInsertArgs(s *domain.Subscription) []any {
-	return []any{s.ID, s.UserID, s.CardID, s.MerchantID, s.State, s.IsManual, s.IsTrial, s.ConfidenceScore,
+	return []any{s.ID, s.UserID, s.CardID, s.MerchantID, s.State, s.PreviousState, s.Title, s.IsManual, s.IsTrial,
+		s.ConfidenceScore,
 		s.Cadence, s.TypicalAmount, nullDecimal(s.PreviousAmount), s.Currency, s.CardLast4,
 		s.NextExpectedDate, s.FirstSeenDate, s.LastSeenDate, s.Explanation}
 }
@@ -80,7 +82,7 @@ func (r *subscriptionRepo) Create(ctx context.Context, s *domain.Subscription) e
 	applyDefaults(s)
 	err := r.db.DB(ctx).QueryRow(ctx, `
 		INSERT INTO subscriptions (`+subInsertCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
 		RETURNING created_at, updated_at`, subInsertArgs(s)...,
 	).Scan(&s.CreatedAt, &s.UpdatedAt)
 	return mapErr(err)
@@ -95,7 +97,7 @@ func (r *subscriptionRepo) Upsert(ctx context.Context, s *domain.Subscription) e
 	// перезаписываются только если детектор передал непустое значение.
 	err := r.db.DB(ctx).QueryRow(ctx, `
 		INSERT INTO subscriptions (`+subInsertCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
 		ON CONFLICT (user_id, merchant_id, cadence) DO UPDATE SET
 			card_id            = COALESCE(EXCLUDED.card_id, subscriptions.card_id),
 			confidence_score   = EXCLUDED.confidence_score,

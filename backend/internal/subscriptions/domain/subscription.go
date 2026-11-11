@@ -15,6 +15,8 @@ import (
 var (
 	ErrNotFound = errors.New("subscriptions: not found")
 	ErrConflict = errors.New("subscriptions: conflict")
+	// ErrInvalidTransition — действие (confirm/hide/reject/restore) недопустимо из текущего статуса.
+	ErrInvalidTransition = errors.New("subscriptions: invalid state transition")
 )
 
 // State - решение пользователя по подписке. Хранится в БД (subscriptions.state).
@@ -91,7 +93,9 @@ type Subscription struct {
 	MerchantName    string          `json:"merchant_name,omitempty"` // только чтение (JOIN)
 	MerchantIcon    *string         `json:"merchant_icon,omitempty"` // только чтение (JOIN)
 	State           State           `json:"state"`
-	IsManual        bool            `json:"is_manual"` // добавлена пользователем вручную
+	PreviousState   *State          `json:"previous_state,omitempty"` // только у hidden и rejected
+	Title           *string         `json:"title,omitempty"`          // заданное пользователем; nil -> MerchantName
+	IsManual        bool            `json:"is_manual"`                // добавлена пользователем вручную
 	IsTrial         bool            `json:"is_trial"`
 	ConfidenceScore decimal.Decimal `json:"confidence_score"`
 	Cadence         Cadence         `json:"cadence"`
