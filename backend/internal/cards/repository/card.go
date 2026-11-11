@@ -18,14 +18,14 @@ func NewCardRepository(db database.Executor) domain.CardRepository { return &car
 func mapErr(err error) error { return database.MapErr(err, domain.ErrNotFound, domain.ErrConflict) }
 
 const cardCols = `id, user_id, card_number, card_type, payment_system, bank_name, card_name,
-	is_default, is_active, is_synthetic, created_at, updated_at`
+	is_default, is_active, is_synthetic, is_linked, linked_at, created_at, updated_at`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanCard(r rowScanner) (*domain.Card, error) {
 	var c domain.Card
 	err := r.Scan(&c.ID, &c.UserID, &c.CardNumber, &c.CardType, &c.PaymentSystem, &c.BankName,
-		&c.CardName, &c.IsDefault, &c.IsActive, &c.IsSynthetic, &c.CreatedAt, &c.UpdatedAt)
+		&c.CardName, &c.IsDefault, &c.IsActive, &c.IsSynthetic, &c.IsLinked, &c.LinkedAt, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -39,12 +39,12 @@ func (r *cardRepo) Create(ctx context.Context, c *domain.Card) error {
 	err := r.db.DB(ctx).QueryRow(ctx, `
 		INSERT INTO cards
 			(id, user_id, card_number, card_type, payment_system, bank_name, card_name,
-			 is_default, is_active, is_synthetic)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-		RETURNING created_at, updated_at`,
+			 is_default, is_active, is_synthetic, is_linked, linked_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CASE WHEN $11 THEN now() END)
+		RETURNING linked_at, created_at, updated_at`,
 		c.ID, c.UserID, c.CardNumber, c.CardType, c.PaymentSystem, c.BankName, c.CardName,
-		c.IsDefault, c.IsActive, c.IsSynthetic,
-	).Scan(&c.CreatedAt, &c.UpdatedAt)
+		c.IsDefault, c.IsActive, c.IsSynthetic, c.IsLinked,
+	).Scan(&c.LinkedAt, &c.CreatedAt, &c.UpdatedAt)
 	return mapErr(err)
 }
 

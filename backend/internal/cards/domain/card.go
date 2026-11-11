@@ -58,6 +58,8 @@ type Card struct {
 	IsDefault     bool          `json:"is_default"`
 	IsActive      bool          `json:"is_active"`
 	IsSynthetic   bool          `json:"is_synthetic"`
+	IsLinked      bool          `json:"is_linked"` // привязана пользователем (непривязанные видны только в /cards/available)
+	LinkedAt      *time.Time    `json:"linked_at,omitempty"`
 	CreatedAt     time.Time     `json:"created_at"`
 	UpdatedAt     time.Time     `json:"updated_at"`
 }

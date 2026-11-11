@@ -104,6 +104,9 @@ func GenerateCardsExcluding(rng *rand.Rand, userID uuid.UUID, n int, takenDigits
 			IsDefault:     i == 0,
 			IsActive:      true,
 			IsSynthetic:   true,
+			// По умолчанию карта привязана (dev-эндпоинты /synthetic/*). Заготовки при регистрации
+			// помечаются is_linked=false вызывающим кодом.
+			IsLinked: true,
 		})
 	}
 	return cards
