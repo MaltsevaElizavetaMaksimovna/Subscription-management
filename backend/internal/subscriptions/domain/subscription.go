@@ -142,7 +142,7 @@ func (s AmountStats) CV() decimal.Decimal {
 }
 
 type SubscriptionFilter struct {
-	State         *State
+	States        []State // пусто - любые; несколько - «state IN (...)»
 	Cadence       *Cadence
 	CardID        *uuid.UUID
 	MinConfidence *decimal.Decimal
@@ -156,7 +156,6 @@ type SubscriptionUpdate struct {
 	PreviousAmount   *decimal.Decimal
 	Currency         *string
 	NextExpectedDate *time.Time
-	State            *State
 	CardID           *uuid.UUID
 	CardLast4        *string
 	IsTrial          *bool
@@ -174,6 +173,10 @@ type SubscriptionRepository interface {
 	GetByID(ctx context.Context, userID, id uuid.UUID) (*Subscription, error)
 	List(ctx context.Context, userID uuid.UUID, f SubscriptionFilter) ([]Subscription, error)
 	Update(ctx context.Context, userID, id uuid.UUID, u SubscriptionUpdate) error
+	// UpdateState меняет state и previous_state, только если текущий state равен from (оптимистичная
+	// проверка внутри транзакции). Если строка не найдена или state уже другой - ErrInvalidTransition.
+	// Состояние меняется только этим методом: SubscriptionUpdate его не содержит.
+	UpdateState(ctx context.Context, userID, id uuid.UUID, from, to State, previous *State) error
 	Delete(ctx context.Context, userID, id uuid.UUID) error
 }
 
