@@ -1,5 +1,7 @@
 package com.example.mobile.subscriptions.data.repository
 
+import com.example.mobile.subscriptions.domain.model.CreateResult
+import com.example.mobile.subscriptions.domain.model.NewSubscription
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
 import com.example.mobile.subscriptions.domain.model.SubscriptionState
 import com.example.mobile.subscriptions.domain.model.SubscriptionStatus
@@ -22,7 +24,8 @@ enum class SubscriptionAction(val path: String) {
 abstract class CachingSubscriptionRepository : SubscriptionRepository {
 
     private val _subscriptions = MutableStateFlow<List<SubscriptionDTO>?>(null)
-    final override val subscriptions: StateFlow<List<SubscriptionDTO>?> = _subscriptions.asStateFlow()
+    final override val subscriptions: StateFlow<List<SubscriptionDTO>?> =
+        _subscriptions.asStateFlow()
 
     private val loadMutex = Mutex()
 
@@ -33,6 +36,13 @@ abstract class CachingSubscriptionRepository : SubscriptionRepository {
     protected abstract suspend fun fetchOne(id: String): SubscriptionDTO
 
     protected abstract suspend fun send(id: String, action: SubscriptionAction): SubscriptionDTO
+
+    protected abstract suspend fun submitCreate(subscription: NewSubscription): CreateResult
+
+    protected abstract suspend fun submitUpdate(
+        original: SubscriptionDTO,
+        edited: SubscriptionDTO
+    ): SubscriptionDTO?
 
     final override suspend fun ensureLoaded() {
         loadMutex.withLock {
@@ -55,12 +65,27 @@ abstract class CachingSubscriptionRepository : SubscriptionRepository {
         replace(send(id, SubscriptionAction.RESTORE))
     }
 
+    final override suspend fun create(subscription: NewSubscription): CreateResult =
+        submitCreate(subscription).also { upsert(it.subscription) }
+
+    final override suspend fun update(original: SubscriptionDTO, edited: SubscriptionDTO) {
+        submitUpdate(original, edited)?.let(::replace)
+    }
+
     final override suspend fun hide(id: String) = optimistic(id, SubscriptionAction.HIDE) {
-        it.copy(status = SubscriptionStatus.HIDDEN, state = SubscriptionState.HIDDEN, previousState = it.state)
+        it.copy(
+            status = SubscriptionStatus.HIDDEN,
+            state = SubscriptionState.HIDDEN,
+            previousState = it.state
+        )
     }
 
     final override suspend fun reject(id: String) = optimistic(id, SubscriptionAction.REJECT) {
-        it.copy(status = SubscriptionStatus.REJECTED, state = SubscriptionState.REJECTED, previousState = it.state)
+        it.copy(
+            status = SubscriptionStatus.REJECTED,
+            state = SubscriptionState.REJECTED,
+            previousState = it.state
+        )
     }
 
     final override fun clear() {
@@ -91,5 +116,15 @@ abstract class CachingSubscriptionRepository : SubscriptionRepository {
 
     private fun replace(updated: SubscriptionDTO) {
         _subscriptions.update { list -> list?.map { if (it.id == updated.id) updated else it } }
+    }
+
+    private fun upsert(item: SubscriptionDTO) {
+        _subscriptions.update { list ->
+            when {
+                list == null -> null
+                list.any { it.id == item.id } -> list.map { if (it.id == item.id) item else it }
+                else -> list + item
+            }
+        }
     }
 }

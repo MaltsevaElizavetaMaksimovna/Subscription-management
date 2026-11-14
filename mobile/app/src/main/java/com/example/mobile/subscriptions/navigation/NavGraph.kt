@@ -5,8 +5,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.example.mobile.subscriptions.ui.activity.CalendarScreen
+import com.example.mobile.subscriptions.ui.activity.ChangeSubscriptionScreen
 import com.example.mobile.subscriptions.ui.activity.LoginScreen
 import com.example.mobile.subscriptions.ui.activity.MySubscriptionsScreen
+import com.example.mobile.subscriptions.ui.activity.NewSubscriptionScreen
 import com.example.mobile.subscriptions.ui.activity.NotificationsScreen
 import com.example.mobile.subscriptions.ui.activity.ProfileScreen
 import com.example.mobile.subscriptions.ui.activity.RegistrationScreen
@@ -112,9 +114,19 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
 
     composable<NewFoundsRoute> {}
 
-    composable<NewSubscriptionRoute> {}
+    composable<NewSubscriptionRoute> {
+        NewSubscriptionScreen(
+            onBackClick = { navController.popBackStack() }
+        )
+    }
 
-    composable<ChangeRoute> {}
+    composable<ChangeRoute> { entry ->
+        val route = entry.toRoute<ChangeRoute>()
+        ChangeSubscriptionScreen(
+            subscriptionId = route.subscriptionId,
+            onBackClick = { navController.popBackStack() }
+        )
+    }
 
     composable<ProfileRoute> {
         ProfileScreen(

@@ -12,11 +12,13 @@ import com.example.mobile.subscriptions.domain.session.SessionManager
 import com.example.mobile.subscriptions.domain.session.SessionStorage
 import com.example.mobile.subscriptions.domain.time.AppClock
 import com.example.mobile.subscriptions.domain.time.UtcClock
+import com.example.mobile.subscriptions.ui.viewmodel.FormMode
 import com.example.mobile.subscriptions.ui.viewmodel.LoginViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.MainViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.MySubscriptionsViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.ProfileViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.RegistrationViewModel
+import com.example.mobile.subscriptions.ui.viewmodel.SubscriptionFormViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.SubscriptionDetailsViewModel
 import kotlinx.coroutines.delay
 import org.koin.android.ext.koin.androidContext
@@ -54,6 +56,10 @@ val viewModelModule = module {
 
     viewModel {
         ProfileViewModel(get(), get())
+    }
+
+    viewModel { (mode: FormMode) ->
+        SubscriptionFormViewModel(mode, get(), get(), get())
     }
 
     viewModel { (subscriptionId: String) ->
