@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="form_title_new">Новая подписка</string>
+    <string name="form_title_edit">Исправление</string>
+
+    <string name="form_recipient">Получатель</string>
+    <string name="form_recipient_placeholder">Название подписки</string>
+    <string name="form_amount">Сумма</string>
+    <string name="form_amount_placeholder">0</string>
+    <string name="form_cadence">Периодичность</string>
+    <string name="form_date">Дата ближайшего списания</string>
+    <string name="form_date_placeholder">Выберите дату</string>
+    <string name="form_date_confirm">Выбрать</string>
+    <string name="form_card">Карта списания</string>
+    <string name="form_card_label">•• %1$s</string>
+    <string name="form_card_none">Нет прикреплённых карт. Прикрепите карту, чтобы добавить подписку.</string>
+
+    <string name="form_save">Сохранить</string>
+    <string name="form_cancel">Отмена</string>
+
+    <string name="form_error_load">Не удалось загрузить форму</string>
+    <string name="form_error_name_empty">Введите название</string>
+    <string name="form_error_name_too_long">Не больше 255 символов</string>
+    <string name="form_error_amount_empty">Введите сумму</string>
+    <string name="form_error_amount_invalid">Некорректная сумма</string>
+    <string name="form_error_amount_not_positive">Сумма должна быть больше нуля</string>
+    <string name="form_error_amount_decimals">Не больше двух знаков после запятой</string>
+    <string name="form_error_amount_too_large">Слишком большая сумма</string>
+    <string name="form_error_date_empty">Выберите дату</string>
+    <string name="form_error_date_past">Дата не может быть в прошлом</string>
+    <string name="form_error_card_empty">Выберите карту</string>
+    <string name="form_error_card_not_found">Карта недоступна, выберите другую</string>
+    <string name="form_error_exists">Такая подписка уже есть</string>
+    <string name="form_error_cadence_exists">Подписка с такой периодичностью уже есть</string>
+
+    <string name="dialog_discard_title">Выйти без сохранения?</string>
+    <string name="dialog_discard_text">Введённые данные не будут сохранены.</string>
+    <string name="dialog_discard_confirm">Выйти</string>
+    <string name="dialog_discard_dismiss">Остаться</string>
+    <string name="dialog_merged_title">Подписка уже есть</string>
+    <string name="dialog_merged_text">Такая подписка уже была в списке. Мы обновили её данными из формы.</string>
+    <string name="dialog_ok">Понятно</string>
+</resources>

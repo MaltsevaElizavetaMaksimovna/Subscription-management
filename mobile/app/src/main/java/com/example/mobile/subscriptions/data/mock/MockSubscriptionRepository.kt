@@ -19,13 +19,17 @@ import com.example.mobile.subscriptions.data.remote.dto.stateType
 import com.example.mobile.subscriptions.data.remote.dto.toLocalDate
 import com.example.mobile.subscriptions.data.remote.mapper.toDomain
 import com.example.mobile.subscriptions.data.remote.mapper.toDomainOrNull
+import com.example.mobile.subscriptions.data.remote.mapper.toRequest
 import com.example.mobile.subscriptions.data.remote.mapper.toUi
+import com.example.mobile.subscriptions.data.remote.mapper.toUpdateRequest
 import com.example.mobile.subscriptions.data.repository.CachingSubscriptionRepository
 import com.example.mobile.subscriptions.data.repository.SubscriptionAction
 import com.example.mobile.subscriptions.domain.error.ApiException
+import com.example.mobile.subscriptions.domain.model.CreateResult
 import com.example.mobile.subscriptions.domain.model.DEFAULT_CURRENCY
 import com.example.mobile.subscriptions.domain.model.HistoryItem
 import com.example.mobile.subscriptions.domain.model.MonthHistory
+import com.example.mobile.subscriptions.domain.model.NewSubscription
 import com.example.mobile.subscriptions.domain.model.OVERDUE_GRACE_DAYS
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
 import com.example.mobile.subscriptions.domain.model.Transaction
@@ -34,8 +38,10 @@ import com.example.mobile.subscriptions.domain.model.isChargedAround
 import com.example.mobile.subscriptions.domain.model.sumMoney
 import com.example.mobile.subscriptions.domain.time.AppClock
 import com.example.mobile.subscriptions.domain.time.UtcClock
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.UUID
 
 class MockSubscriptionRepository(
     private val clock: AppClock = UtcClock,
@@ -192,6 +198,167 @@ class MockSubscriptionRepository(
             .sortedByDescending { it.transaction_date }
             .mapNotNull { it.toDomainOrNull() }
     }
+
+    override suspend fun submitCreate(subscription: NewSubscription): CreateResult {
+        simulateLatency()
+        fail(OP_CREATE)
+
+        val request = subscription.toRequest()
+        val name = request.merchant_name.trim()
+
+        val errors = linkedMapOf<String, String>()
+        if (name.isEmpty() || name.length > MAX_NAME_LENGTH) {
+            errors["merchant_name"] = "название должно быть от 1 до $MAX_NAME_LENGTH символов"
+        }
+        amountError(request.amount)?.let { errors["amount"] = it }
+        if (errors.isNotEmpty()) throw validationError(errors)
+
+        val card = request.card_id?.let(::findCard)
+        val today = clock.today()
+
+        val existing = data().firstOrNull {
+            it.merchant_name.trim().equals(name, ignoreCase = true) && it.cadence == request.cadence
+        }
+
+        val base = existing ?: SubscriptionDto(
+            id = UUID.randomUUID().toString(),
+            user_id = USER_ID,
+            merchant_name = name,
+            status = SubscriptionStatusDto.PAID.value,
+            state = SubscriptionStateDto.ACTIVE.value,
+            amount = request.amount,
+            currency = request.currency ?: DEFAULT_CURRENCY,
+            cadence = request.cadence,
+            confidence_score = 1.0,
+            next_expected_date = request.next_expected_date,
+            first_seen_date = today.toString(),
+            last_seen_date = today.toString(),
+            card_last4 = "",
+            is_trial = false,
+            is_manual = true,
+            explanation = ""
+        )
+
+        val saved = base.copy(
+            title = request.title ?: base.title,
+            amount = request.amount,
+            next_expected_date = request.next_expected_date,
+            state = SubscriptionStateDto.ACTIVE.value,
+            previous_state = null,
+            confidence_score = 1.0,
+            is_manual = true,
+            is_trial = request.is_trial ?: base.is_trial,
+            card_id = card?.id ?: base.card_id,
+            card_last4 = card?.last4 ?: base.card_last4,
+            explanation = request.explanation ?: base.explanation
+        )
+
+        val record = HistoryItemDto(
+            id = "h-m-${UUID.randomUUID()}",
+            subscription_id = saved.id,
+            transaction_id = null,
+            card_id = saved.card_id,
+            amount = saved.amount,
+            currency = saved.currency,
+            charged_at = today.toString(),
+            source = HistorySourceDto.MANUAL.value
+        )
+        historyStore = historyStore + (saved.id to (historyStore[saved.id].orEmpty() + record))
+        store = if (existing != null) {
+            data().map { if (it.id == saved.id) saved else it }
+        } else {
+            data() + saved
+        }
+
+        val result = saved.withStatus(today).toUi()
+        return if (existing != null) CreateResult.Merged(result) else CreateResult.Created(result)
+    }
+
+    override suspend fun submitUpdate(
+        original: SubscriptionDTO,
+        edited: SubscriptionDTO
+    ): SubscriptionDTO? {
+        simulateLatency()
+        fail(OP_UPDATE)
+
+        val request = edited.toUpdateRequest(original) ?: return null
+        val current = find(original.id)
+
+        val errors = linkedMapOf<String, String>()
+        request.amount?.let(::amountError)?.let { errors["amount"] = it }
+        request.title?.let {
+            if (it.isBlank() || it.length > MAX_NAME_LENGTH) {
+                errors["title"] = "название должно быть от 1 до $MAX_NAME_LENGTH символов"
+            }
+        }
+        if (errors.isNotEmpty()) throw validationError(errors)
+
+        request.cadence?.let { newCadence ->
+            val clash = data().any {
+                it.id != current.id &&
+                        it.merchant_name.trim()
+                            .equals(current.merchant_name.trim(), ignoreCase = true) &&
+                        it.cadence == newCadence
+            }
+            if (clash) {
+                throw ApiException(
+                    ApiErrorCode.SUBSCRIPTION_EXISTS,
+                    "Подписка с такой периодичностью уже есть"
+                )
+            }
+        }
+
+        val card = request.card_id?.let(::findCard)
+        val today = clock.today()
+
+        var updated = current.copy(
+            title = request.title ?: current.title,
+            cadence = request.cadence ?: current.cadence,
+            next_expected_date = request.next_expected_date ?: current.next_expected_date,
+            is_trial = request.is_trial ?: current.is_trial,
+            explanation = request.explanation ?: current.explanation,
+            card_id = card?.id ?: current.card_id,
+            card_last4 = card?.last4 ?: current.card_last4
+        )
+
+        val newAmount = request.amount
+        if (newAmount != null && newAmount != current.amount) {
+            updated = updated.copy(amount = newAmount, previous_amount = current.amount)
+            val corrected = HistoryItemDto(
+                id = "h-c-${UUID.randomUUID()}",
+                subscription_id = current.id,
+                transaction_id = null,
+                card_id = updated.card_id,
+                amount = newAmount,
+                currency = updated.currency,
+                charged_at = today.toString(),
+                source = HistorySourceDto.CORRECTED.value
+            )
+            val withoutSameDay = historyStore[current.id].orEmpty().filterNot {
+                it.sourceType == HistorySourceDto.CORRECTED && it.charged_at == today.toString()
+            }
+            historyStore = historyStore + (current.id to (withoutSameDay + corrected))
+        }
+
+        store = data().map { if (it.id == current.id) updated else it }
+        return updated.withStatus(today).toUi()
+    }
+
+    private fun findCard(id: String) =
+        MockCards.all().firstOrNull { it.id == id }
+            ?: throw ApiException(ApiErrorCode.CARD_NOT_FOUND, "Карта не найдена")
+
+    private fun amountError(amount: Double): String? {
+        val value = BigDecimal.valueOf(amount)
+        return when {
+            value.signum() <= 0 -> "сумма должна быть больше нуля"
+            value.stripTrailingZeros().scale() > 2 -> "не больше двух знаков после запятой"
+            else -> null
+        }
+    }
+
+    private fun validationError(details: Map<String, String>) =
+        ApiException(ApiErrorCode.VALIDATION_ERROR, "Ошибка валидации данных", details)
 
     private fun data(): List<SubscriptionDto> = store ?: seed().also { store = it }
 
@@ -414,5 +581,8 @@ class MockSubscriptionRepository(
         const val OP_HISTORY = "history"
         const val OP_SUBSCRIPTION_HISTORY = "subscription_history"
         const val OP_TRANSACTIONS = "subscription_transactions"
+        const val OP_CREATE = "create"
+        const val OP_UPDATE = "update"
+        const val MAX_NAME_LENGTH = 255
     }
 }
