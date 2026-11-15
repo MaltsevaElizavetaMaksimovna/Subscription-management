@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -85,6 +86,26 @@ func (r *amountHistoryRepo) ListBySubscription(ctx context.Context, subscription
 	}
 	defer rows.Close()
 	return collectHistory(rows)
+}
+
+func (r *amountHistoryRepo) ListBySubscriptionRange(ctx context.Context, subscriptionID uuid.UUID, from, to *time.Time) ([]domain.AmountHistory, error) {
+	rows, err := r.db.DB(ctx).Query(ctx,
+		`SELECT `+ahCols+` FROM subscription_amount_history
+		 WHERE subscription_id = $1
+		   AND ($2::date IS NULL OR charged_at >= $2::date)
+		   AND ($3::date IS NULL OR charged_at <= $3::date)
+		 ORDER BY charged_at, created_at, id`, subscriptionID, from, to)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	return collectHistory(rows)
+}
+
+func (r *amountHistoryRepo) GetManualOnDate(ctx context.Context, subscriptionID uuid.UUID, date time.Time) (*domain.AmountHistory, error) {
+	return scanHistory(r.db.DB(ctx).QueryRow(ctx,
+		`SELECT `+ahCols+` FROM subscription_amount_history
+		 WHERE subscription_id = $1 AND charged_at = $2::date AND transaction_id IS NULL`, subscriptionID, date))
 }
 
 func (r *amountHistoryRepo) ListByUser(ctx context.Context, userID uuid.UUID) ([]domain.AmountHistory, error) {

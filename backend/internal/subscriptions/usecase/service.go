@@ -4,6 +4,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -89,11 +90,35 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (*Item, error) 
 }
 
 // History — история списаний подписки. Сначала проверяется, что подписка принадлежит пользователю.
-func (s *Service) History(ctx context.Context, userID, id uuid.UUID) ([]domain.AmountHistory, error) {
+// from/to (включительно) ограничивают период по дате списания; nil — без границы.
+func (s *Service) History(ctx context.Context, userID, id uuid.UUID, from, to *time.Time) ([]domain.AmountHistory, error) {
+	if from != nil && to != nil && from.After(*to) {
+		return nil, validation.New("from", "не может быть позже to")
+	}
 	if _, err := s.Subs.GetByID(ctx, userID, id); err != nil {
 		return nil, err
 	}
-	return s.Amounts.ListBySubscription(ctx, id)
+	return s.Amounts.ListBySubscriptionRange(ctx, id, from, to)
+}
+
+// DefaultHistoryMonths — глубина истории в GET /subscriptions/{id}?include=history по умолчанию.
+const DefaultHistoryMonths = 12
+
+// GetWithHistory — подписка вместе с историей за последние months месяцев (считая от сегодняшней даты UTC).
+func (s *Service) GetWithHistory(ctx context.Context, userID, id uuid.UUID, months int) (*ItemWithHistory, error) {
+	if months <= 0 {
+		months = DefaultHistoryMonths
+	}
+	it, err := s.Get(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	from := s.today().AddDate(0, -months, 0)
+	h, err := s.Amounts.ListBySubscriptionRange(ctx, id, &from, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &ItemWithHistory{Item: *it, History: h}, nil
 }
 
 // Transactions — операции подписки (по ссылкам из истории). Подписка проверяется на владельца.
@@ -176,6 +201,9 @@ func (s *Service) resolveCard(ctx context.Context, userID uuid.UUID, cardID *uui
 	c, err := s.Cards.GetByID(ctx, userID, *cardID) // чужая карта -> carddomain.ErrNotFound
 	if err != nil {
 		return nil, err
+	}
+	if !c.IsLinked || !c.IsActive { // непривязанная или удалённая карта недоступна, как чужая
+		return nil, carddomain.ErrNotFound
 	}
 	if last4 != nil && *last4 != c.CardNumber {
 		return nil, validation.New("card_last4", "не совпадает с последними цифрами выбранной карты")
@@ -324,43 +352,53 @@ func (s *Service) Restore(ctx context.Context, userID, id uuid.UUID) (*Item, err
 
 // ---- редактирование -------------------------------------------------------
 
-// UpdateInput — частичное обновление (nil — поле не меняется).
-// Периодичность и даты первого/последнего списания не редактируются.
+// UpdateInput — частичное обновление (nil — поле не меняется). Изменяются только эти поля;
+// состояние (state) меняется отдельными действиями (ChangeState), а previous_amount и card_last4
+// вычисляются сервером. Очистить explanation можно пустой строкой.
 type UpdateInput struct {
+	Title            *string
 	Amount           *decimal.Decimal
-	PreviousAmount   *decimal.Decimal
-	Currency         *string
+	Cadence          *domain.Cadence
 	NextExpectedDate *time.Time
 	CardID           *uuid.UUID
-	CardLast4        *string
 	IsTrial          *bool
 	Explanation      *string
 }
 
 func (in UpdateInput) empty() bool {
-	return in.Amount == nil && in.PreviousAmount == nil && in.Currency == nil && in.NextExpectedDate == nil &&
-		in.CardID == nil && in.CardLast4 == nil && in.IsTrial == nil && in.Explanation == nil
+	return in.Title == nil && in.Amount == nil && in.Cadence == nil && in.NextExpectedDate == nil &&
+		in.CardID == nil && in.IsTrial == nil && in.Explanation == nil
 }
 
 // Update меняет подписку пользователя и возвращает её актуальное состояние.
+//
+//   - cadence: если у пользователя уже есть подписка на этого получателя с новой периодичностью,
+//     уникальный индекс даёт domain.ErrConflict (409 SUBSCRIPTION_EXISTS);
+//   - card_id: своя привязанная карта (иначе carddomain.ErrNotFound), card_last4 обновляется автоматически;
+//   - amount: если сумма изменилась, старая пишется в previous_amount, а в историю добавляется запись
+//     source=corrected с новой суммой на сегодняшнюю дату (UTC). Вторая правка в тот же день перезаписывает
+//     первую запись, при этом previous_amount остаётся суммой до первой правки за этот день.
 func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in UpdateInput) (*Item, error) {
 	var v validation.Collector
 	if in.empty() {
 		return nil, validation.New("body", "не указано ни одного поля для обновления")
 	}
+	var title *string
+	if in.Title != nil {
+		t := strings.TrimSpace(*in.Title)
+		switch {
+		case t == "":
+			v.Add("title", "название не может быть пустым")
+		case utf8.RuneCountInString(t) > maxMerchantRunes:
+			v.Add("title", "слишком длинное название (максимум 255 символов)")
+		}
+		title = &t
+	}
 	if in.Amount != nil {
 		validateAmount("amount", *in.Amount, &v)
 	}
-	if in.PreviousAmount != nil {
-		validateAmount("previous_amount", *in.PreviousAmount, &v)
-	}
-	var currency *string
-	if in.Currency != nil {
-		c := strings.ToUpper(strings.TrimSpace(*in.Currency))
-		if !currencyRe.MatchString(c) {
-			v.Add("currency", "трёхбуквенный код валюты, например RUB")
-		}
-		currency = &c
+	if in.Cadence != nil && !in.Cadence.Valid() {
+		v.Add("cadence", "допустимые значения: weekly, monthly, yearly")
 	}
 	var explanation *string
 	if in.Explanation != nil {
@@ -373,23 +411,60 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in UpdateInp
 	}
 
 	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
-		if _, err := s.Subs.GetByID(ctx, userID, id); err != nil { // 404 для чужой подписки
-			return err
-		}
-		last4, err := s.resolveCard(ctx, userID, in.CardID, in.CardLast4)
+		sub, err := s.Subs.GetByID(ctx, userID, id) // 404 для чужой подписки
 		if err != nil {
 			return err
 		}
-		return s.Subs.Update(ctx, userID, id, domain.SubscriptionUpdate{
-			TypicalAmount: in.Amount, PreviousAmount: in.PreviousAmount, Currency: currency,
-			NextExpectedDate: in.NextExpectedDate, CardID: in.CardID, CardLast4: last4,
-			IsTrial: in.IsTrial, Explanation: explanation,
-		})
+		last4, err := s.resolveCard(ctx, userID, in.CardID, nil)
+		if err != nil {
+			return err
+		}
+		upd := domain.SubscriptionUpdate{
+			Title: title, Cadence: in.Cadence, NextExpectedDate: in.NextExpectedDate,
+			CardID: in.CardID, CardLast4: last4, IsTrial: in.IsTrial, Explanation: explanation,
+		}
+		if in.Amount != nil && !in.Amount.Equal(sub.TypicalAmount) {
+			if err := s.correctAmount(ctx, sub, *in.Amount, in.CardID, &upd); err != nil {
+				return err
+			}
+		}
+		return s.Subs.Update(ctx, userID, id, upd)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return s.Get(ctx, userID, id)
+}
+
+// correctAmount готовит смену суммы: заполняет TypicalAmount/PreviousAmount в upd и пишет запись
+// истории corrected на сегодня. Вызывается внутри транзакции Update.
+func (s *Service) correctAmount(ctx context.Context, sub *domain.Subscription, amount decimal.Decimal,
+	newCardID *uuid.UUID, upd *domain.SubscriptionUpdate) error {
+
+	today := s.today()
+	upd.TypicalAmount = &amount
+
+	// previous_amount - сумма до правок за сегодня. Если сегодня уже была правка (corrected),
+	// previous_amount уже хранит сумму до неё, и перезаписывать её нельзя.
+	sameDay := false
+	if existing, err := s.Amounts.GetManualOnDate(ctx, sub.ID, today); err == nil {
+		sameDay = existing.Source == domain.SourceCorrected
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	if !sameDay {
+		old := sub.TypicalAmount
+		upd.PreviousAmount = &old
+	}
+
+	cardID := sub.CardID
+	if newCardID != nil {
+		cardID = newCardID
+	}
+	return s.Amounts.Upsert(ctx, &domain.AmountHistory{
+		SubscriptionID: sub.ID, CardID: cardID, Amount: amount, Currency: sub.Currency,
+		ChargedAt: today, Source: domain.SourceCorrected,
+	})
 }
 
 // Delete удаляет подписку пользователя вместе с историей (ON DELETE CASCADE).

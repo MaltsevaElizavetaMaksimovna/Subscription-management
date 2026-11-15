@@ -181,15 +181,16 @@ func (r *subscriptionRepo) Update(ctx context.Context, userID, id uuid.UUID, u d
 		UPDATE subscriptions SET
 			typical_amount     = COALESCE($3, typical_amount),
 			previous_amount    = COALESCE($4, previous_amount),
-			currency           = COALESCE($5, currency),
-			next_expected_date = COALESCE($6, next_expected_date),
-			card_id            = COALESCE($7, card_id),
-			card_last4         = COALESCE($8, card_last4),
-			is_trial           = COALESCE($9, is_trial),
-			explanation        = COALESCE($10, explanation),
+			title              = COALESCE($5, title),
+			cadence            = COALESCE($6, cadence),
+			next_expected_date = COALESCE($7, next_expected_date),
+			card_id            = COALESCE($8, card_id),
+			card_last4         = COALESCE($9, card_last4),
+			is_trial           = COALESCE($10, is_trial),
+			explanation        = COALESCE($11, explanation),
 			updated_at         = now()
 		WHERE id = $1 AND user_id = $2`,
-		id, userID, amount, nullDecimal(u.PreviousAmount), u.Currency, u.NextExpectedDate,
+		id, userID, amount, nullDecimal(u.PreviousAmount), u.Title, u.Cadence, u.NextExpectedDate,
 		u.CardID, u.CardLast4, u.IsTrial, u.Explanation)
 	if err != nil {
 		return mapErr(err)
