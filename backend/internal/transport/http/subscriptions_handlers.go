@@ -148,13 +148,14 @@ type createSubscriptionRequest struct {
 	State            string       `json:"state"`
 }
 
+// updateSubscriptionRequest — PATCH /subscriptions/{id}: все поля необязательны, нужно хотя бы одно.
+// Статус меняется только действиями /confirm, /hide, /reject, /restore.
 type updateSubscriptionRequest struct {
+	Title            *string      `json:"title" validate:"omitempty,max=255"`
 	Amount           *json.Number `json:"amount"`
-	PreviousAmount   *json.Number `json:"previous_amount"`
-	Currency         *string      `json:"currency" validate:"omitempty,max=3"`
+	Cadence          *string      `json:"cadence"`
 	NextExpectedDate *string      `json:"next_expected_date"`
 	CardID           *string      `json:"card_id"`
-	CardLast4        *string      `json:"card_last4" validate:"omitempty,max=4"`
 	IsTrial          *bool        `json:"is_trial"`
 	Explanation      *string      `json:"explanation" validate:"omitempty,max=1000"`
 }
@@ -283,10 +284,32 @@ func (h *subscriptionHandlers) listWithHistory(w http.ResponseWriter, r *http.Re
 	WriteData(w, r, http.StatusOK, out)
 }
 
-// GET /subscriptions/{id}
+// GET /subscriptions/{id}?include=history&months=12
 func (h *subscriptionHandlers) get(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.id(w, r)
 	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	months, err := queryInt(r, "months", usecase.DefaultHistoryMonths, 1, 120)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	switch inc := q.Get("include"); inc {
+	case "":
+	case "history":
+		it, err := h.svc.GetWithHistory(r.Context(), principal(r).UserID, id, months)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		WriteData(w, r, http.StatusOK, subscriptionWithHistoryDTO{
+			subscriptionDTO: toSubscriptionDTO(it.Item), History: toHistoryDTOs(it.History),
+		})
+		return
+	default:
+		h.fail(w, r, validation.New("include", "допустимое значение: history"))
 		return
 	}
 	it, err := h.svc.Get(r.Context(), principal(r).UserID, id)
@@ -297,13 +320,27 @@ func (h *subscriptionHandlers) get(w http.ResponseWriter, r *http.Request) {
 	WriteData(w, r, http.StatusOK, toSubscriptionDTO(*it))
 }
 
-// GET /subscriptions/{id}/history
+// GET /subscriptions/{id}/history?from=YYYY-MM-DD&to=YYYY-MM-DD (границы включительно, необязательны)
 func (h *subscriptionHandlers) history(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.id(w, r)
 	if !ok {
 		return
 	}
-	hs, err := h.svc.History(r.Context(), principal(r).UserID, id)
+	var from, to *time.Time
+	for _, p := range []struct {
+		name string
+		dst  **time.Time
+	}{{"from", &from}, {"to", &to}} {
+		if s := r.URL.Query().Get(p.name); s != "" {
+			d, err := parseDate(p.name, s)
+			if err != nil {
+				h.fail(w, r, err)
+				return
+			}
+			*p.dst = &d
+		}
+	}
+	hs, err := h.svc.History(r.Context(), principal(r).UserID, id, from, to)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -421,8 +458,9 @@ func (req updateSubscriptionRequest) toInput() (usecase.UpdateInput, error) {
 	if in.Amount, err = parseOptDecimal("amount", req.Amount); err != nil {
 		return in, err
 	}
-	if in.PreviousAmount, err = parseOptDecimal("previous_amount", req.PreviousAmount); err != nil {
-		return in, err
+	if req.Cadence != nil {
+		c := subdomain.Cadence(*req.Cadence)
+		in.Cadence = &c
 	}
 	var next *time.Time
 	if next, err = parseOptDate("next_expected_date", req.NextExpectedDate); err != nil {
@@ -432,7 +470,7 @@ func (req updateSubscriptionRequest) toInput() (usecase.UpdateInput, error) {
 	if in.CardID, err = parseOptUUID("card_id", req.CardID); err != nil {
 		return in, err
 	}
-	in.Currency, in.CardLast4, in.IsTrial, in.Explanation = req.Currency, req.CardLast4, req.IsTrial, req.Explanation
+	in.Title, in.IsTrial, in.Explanation = req.Title, req.IsTrial, req.Explanation
 	return in, nil
 }
 

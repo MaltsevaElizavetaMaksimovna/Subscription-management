@@ -154,7 +154,8 @@ type SubscriptionFilter struct {
 type SubscriptionUpdate struct {
 	TypicalAmount    *decimal.Decimal
 	PreviousAmount   *decimal.Decimal
-	Currency         *string
+	Title            *string
+	Cadence          *Cadence
 	NextExpectedDate *time.Time
 	CardID           *uuid.UUID
 	CardLast4        *string
@@ -188,6 +189,11 @@ type AmountHistoryRepository interface {
 	// ListBySubscription — история одной подписки по возрастанию даты (без проверки владельца:
 	// владение подписки проверяет вызывающий через SubscriptionRepository.GetByID).
 	ListBySubscription(ctx context.Context, subscriptionID uuid.UUID) ([]AmountHistory, error)
+	// ListBySubscriptionRange - то же с границами по charged_at (включительно); nil - граница не задана.
+	ListBySubscriptionRange(ctx context.Context, subscriptionID uuid.UUID, from, to *time.Time) ([]AmountHistory, error)
+	// GetManualOnDate возвращает запись без транзакции (manual/corrected) подписки на указанную дату
+	// или ErrNotFound. На (subscription_id, charged_at) для таких записей действует уникальный индекс.
+	GetManualOnDate(ctx context.Context, subscriptionID uuid.UUID, date time.Time) (*AmountHistory, error)
 	// ListByUser — истории всех подписок пользователя одним запросом.
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]AmountHistory, error)
 	GetLast(ctx context.Context, subscriptionID uuid.UUID) (*AmountHistory, error)
