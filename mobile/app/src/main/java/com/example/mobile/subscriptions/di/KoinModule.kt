@@ -65,4 +65,8 @@ val viewModelModule = module {
     viewModel { (subscriptionId: String) ->
         SubscriptionDetailsViewModel(subscriptionId, get(), get(), get())
     }
+
+    viewModel {
+        FindingsViewModel(get())
+    }
 }

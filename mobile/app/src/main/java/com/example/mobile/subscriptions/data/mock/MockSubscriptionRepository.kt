@@ -474,6 +474,18 @@ class MockSubscriptionRepository(
             confidence = 0.88, card = "9082",
             explanation = "Ежемесячные списания, последнее не найдено",
             daysSinceLast = 36, charges = 5
+        ),
+        Spec(
+            id = "9", name = "Книжный клуб", cadence = CadenceDto.MONTHLY, amount = 349.0,
+            confidence = 0.72, card = "4417", state = SubscriptionStateDto.PENDING,
+            explanation = "4 платежа за 4 месяца, сумма не меняется",
+            daysSinceLast = 8, charges = 4
+        ),
+        Spec(
+            id = "10", name = "Подкасты+", cadence = CadenceDto.WEEKLY, amount = 99.0,
+            confidence = 0.55, card = "9082", state = SubscriptionStateDto.PENDING,
+            explanation = "6 списаний раз в 7 дней",
+            daysSinceLast = 2, charges = 6
         )
     )
 

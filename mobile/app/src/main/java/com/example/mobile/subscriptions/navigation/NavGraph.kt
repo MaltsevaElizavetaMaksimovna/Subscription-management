@@ -112,7 +112,9 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
         )
     }
 
-    composable<NewFoundsRoute> {}
+    composable<NewFoundsRoute> {
+        FindingsScreen(onBackClick = { navController.popBackStack() })
+    }
 
     composable<NewSubscriptionRoute> {
         NewSubscriptionScreen(

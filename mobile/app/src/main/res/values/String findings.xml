@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="findings_title">Новые находки</string>
+    <string name="findings_stage_label">Предполагаемая подписка</string>
+    <string name="findings_progress">%1$d из %2$d</string>
+    <string name="findings_error">Не удалось загрузить находки</string>
+    <string name="findings_empty">Новых находок нет</string>
+    <string name="findings_finished">Все находки проверены</string>
+    <string name="findings_done">Готово</string>
+
+    <string name="action_confirm">Подтвердить</string>
+    <string name="action_later">Позже</string>
+
+    <string name="findings_amount_approx">~%1$s</string>
+    <string name="findings_per_week">/ неделя</string>
+    <string name="findings_per_month">/ месяц</string>
+    <string name="findings_per_year">/ год</string>
+
+    <string name="findings_schedule_weekly">еженедельно · обычно по %1$s</string>
+    <string name="findings_schedule_monthly">ежемесячно · около %1$d-го числа</string>
+    <string name="findings_schedule_yearly">ежегодно · около %1$s</string>
+
+    <string-array name="weekdays_dative">
+        <item>понедельникам</item>
+        <item>вторникам</item>
+        <item>средам</item>
+        <item>четвергам</item>
+        <item>пятницам</item>
+        <item>субботам</item>
+        <item>воскресеньям</item>
+    </string-array>
+
+    <string name="findings_confidence_label">Уверенность:</string>
+    <string name="findings_confidence_low">Низкая</string>
+    <string name="findings_confidence_medium">Средняя</string>
+    <string name="findings_confidence_high">Высокая</string>
+
+    <string name="findings_stats">%1$s · интервал %2$s</string>
+
+    <plurals name="findings_payments_count">
+        <item quantity="one">%d платёж</item>
+        <item quantity="few">%d платежа</item>
+        <item quantity="many">%d платежей</item>
+        <item quantity="other">%d платежа</item>
+    </plurals>
+
+    <plurals name="findings_interval_exact">
+        <item quantity="one">%d день</item>
+        <item quantity="few">%d дня</item>
+        <item quantity="many">%d дней</item>
+        <item quantity="other">%d дня</item>
+    </plurals>
+
+    <plurals name="findings_interval_range">
+        <item quantity="one">%1$d–%2$d день</item>
+        <item quantity="few">%1$d–%2$d дня</item>
+        <item quantity="many">%1$d–%2$d дней</item>
+        <item quantity="other">%1$d–%2$d дня</item>
+    </plurals>
+
+    <string name="reject_sheet_title">Почему это не подписка?</string>
+    <string name="reject_sheet_subtitle">Мы учтём это при поиске подписок</string>
+    <string name="reject_reason_utility">Коммунальный платёж</string>
+    <string name="reject_reason_rent">Аренда</string>
+    <string name="reject_reason_transfer">Перевод человеку</string>
+    <string name="reject_reason_one_time">Разовая покупка</string>
+    <string name="reject_reason_other">Другое</string>
+    <string name="reject_reason_hint">Укажите причину</string>
+    <string name="reject_sheet_submit">Отправить</string>
+
+</resources>
