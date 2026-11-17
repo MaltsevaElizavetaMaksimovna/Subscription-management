@@ -162,13 +162,14 @@ type CreateInput struct {
 	Currency         string // пусто -> RUB
 	Cadence          domain.Cadence
 	NextExpectedDate time.Time
-	FirstSeenDate    *time.Time // по умолчанию: LastSeenDate либо сегодня
-	LastSeenDate     *time.Time // если задана — создаётся ручная запись в истории
+	FirstSeenDate    *time.Time // по умолчанию: дата записи истории (LastSeenDate либо сегодня)
+	LastSeenDate     *time.Time // дата ручной записи истории и last_seen_date; по умолчанию сегодня
 	CardID           *uuid.UUID
 	CardLast4        *string
 	IsTrial          bool
 	Explanation      string
-	State            domain.State // пусто → active
+	State            domain.State // пусто → active (при слиянии игнорируется: всегда active)
+	Title            *string      // название для показа; пусто -> merchant_name
 }
 
 // validateAmount: > 0, не больше предела колонки, не более 2 знаков после запятой.
@@ -212,16 +213,42 @@ func (s *Service) resolveCard(ctx context.Context, userID uuid.UUID, cardID *uui
 	return &n, nil
 }
 
-// CreateManual добавляет подписку вручную (is_manual = true). Если у пользователя уже есть
-// подписка на этого мерчанта с такой же периодичностью — domain.ErrConflict.
-func (s *Service) CreateManual(ctx context.Context, userID uuid.UUID, in CreateInput) (*Item, error) {
+// CreateManual добавляет подписку вручную (is_manual = true) и возвращает её вместе с признаком created.
+//
+// Слияние: если у пользователя уже есть подписка с тем же нормализованным получателем
+// (регистр, пробелы, пунктуация и суффиксы вроде .COM не важны) и той же периодичностью, новая не
+// создаётся: существующая обновляется данными запроса, получает state = active (previous_state
+// очищается), is_manual = true, и возвращается она же (created = false, HTTP 200). Карта в ключ слияния
+// не входит. При слиянии: сумма, валюта, next_expected_date, is_trial берутся из запроса; title, карта и
+// explanation - только если переданы; если сумма изменилась и previous_amount не передан, прежняя сумма
+// записывается в previous_amount; first/last_seen_date только расширяются.
+//
+// В обоих случаях в историю пишется запись source=manual: на last_seen_date, если она передана,
+// иначе на сегодня (UTC). Запись на ту же дату без транзакции заменяется (уникальный индекс).
+func (s *Service) CreateManual(ctx context.Context, userID uuid.UUID, in CreateInput) (*Item, bool, error) {
 	var v validation.Collector
 	name := strings.TrimSpace(in.MerchantName)
+	normalized := ""
 	switch {
 	case name == "":
 		v.Add("merchant_name", "обязательное поле")
 	case utf8.RuneCountInString(name) > maxMerchantRunes:
 		v.Add("merchant_name", "слишком длинное название (максимум 255 символов)")
+	default:
+		normalized = txdomain.NormalizeMerchantName(name)
+		if normalized == "" {
+			v.Add("merchant_name", "название должно содержать буквы или цифры")
+		}
+	}
+	var title *string
+	if in.Title != nil {
+		// Пустой title трактуется как «не задан» (в PATCH пустое значение - ошибка).
+		if t := strings.TrimSpace(*in.Title); t != "" {
+			if utf8.RuneCountInString(t) > maxMerchantRunes {
+				v.Add("title", "слишком длинное название (максимум 255 символов)")
+			}
+			title = &t
+		}
 	}
 	validateAmount("amount", in.Amount, &v)
 	if in.PreviousAmount != nil {
@@ -245,66 +272,93 @@ func (s *Service) CreateManual(ctx context.Context, userID uuid.UUID, in CreateI
 	} else if !state.Valid() {
 		v.Add("state", "допустимые значения: active, hidden, rejected, pending")
 	}
-	validateExplanation(in.Explanation, &v)
+	explanation := strings.TrimSpace(in.Explanation)
+	validateExplanation(explanation, &v)
 
-	today := s.today()
-	first, last := today, today
-	switch {
-	case in.FirstSeenDate != nil && in.LastSeenDate != nil:
-		first, last = *in.FirstSeenDate, *in.LastSeenDate
-	case in.FirstSeenDate != nil:
-		first, last = *in.FirstSeenDate, *in.FirstSeenDate
-	case in.LastSeenDate != nil:
-		first, last = *in.LastSeenDate, *in.LastSeenDate
+	// record - дата записи истории и last_seen_date; first - first_seen_date (по умолчанию = record).
+	record := s.today()
+	if in.LastSeenDate != nil {
+		record = *in.LastSeenDate
 	}
-	if first.After(last) {
-		v.Add("first_seen_date", "не может быть позже last_seen_date")
+	first := record
+	if in.FirstSeenDate != nil {
+		first = *in.FirstSeenDate
+	}
+	if first.After(record) {
+		v.Add("first_seen_date", "не может быть позже last_seen_date (по умолчанию - сегодня)")
 	}
 	if err := v.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	var out *domain.Subscription
+	created := false
 	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
 		last4, err := s.resolveCard(ctx, userID, in.CardID, in.CardLast4)
 		if err != nil {
 			return err
 		}
-		m, err := s.Merchants.GetOrCreateByName(ctx, name)
-		if err != nil {
-			return err
-		}
-		sub := &domain.Subscription{
-			UserID: userID, CardID: in.CardID, MerchantID: m.ID, State: state,
-			IsManual: true, IsTrial: in.IsTrial, ConfidenceScore: decimal.NewFromInt(1),
-			Cadence: in.Cadence, TypicalAmount: in.Amount, PreviousAmount: in.PreviousAmount,
-			Currency: currency, CardLast4: last4,
-			NextExpectedDate: in.NextExpectedDate, FirstSeenDate: first, LastSeenDate: last,
-			Explanation: strings.TrimSpace(in.Explanation),
-		}
-		if err := s.Subs.Create(ctx, sub); err != nil {
-			return err
-		}
-		if in.LastSeenDate != nil { // пользователь указал дату последнего списания → ручная запись в истории
-			h := &domain.AmountHistory{
-				SubscriptionID: sub.ID, CardID: in.CardID, Amount: in.Amount, Currency: currency,
-				ChargedAt: last, Source: domain.SourceManual,
+		var subID uuid.UUID
+		cardID := in.CardID
+		existing, err := s.Subs.FindByNormalizedMerchant(ctx, userID, normalized, in.Cadence)
+		switch {
+		case err == nil:
+			subID = existing.ID
+			if cardID == nil {
+				cardID = existing.CardID
 			}
-			if err := s.Amounts.Upsert(ctx, h); err != nil {
+			prev := in.PreviousAmount
+			if prev == nil && !existing.TypicalAmount.Equal(in.Amount) {
+				old := existing.TypicalAmount
+				prev = &old
+			}
+			var expl *string
+			if explanation != "" {
+				expl = &explanation
+			}
+			if err := s.Subs.ApplyManual(ctx, userID, subID, domain.ManualMerge{
+				Title: title, TypicalAmount: in.Amount, PreviousAmount: prev, Currency: currency,
+				NextExpectedDate: in.NextExpectedDate, CardID: in.CardID, CardLast4: last4, IsTrial: in.IsTrial,
+				Explanation: expl, FirstSeenDate: first, LastSeenDate: record,
+			}); err != nil {
 				return err
 			}
+		case errors.Is(err, domain.ErrNotFound):
+			m, err := s.Merchants.GetOrCreateByName(ctx, name)
+			if err != nil {
+				return err
+			}
+			sub := &domain.Subscription{
+				UserID: userID, CardID: in.CardID, MerchantID: m.ID, State: state, Title: title,
+				IsManual: true, IsTrial: in.IsTrial, ConfidenceScore: decimal.NewFromInt(1),
+				Cadence: in.Cadence, TypicalAmount: in.Amount, PreviousAmount: in.PreviousAmount,
+				Currency: currency, CardLast4: last4,
+				NextExpectedDate: in.NextExpectedDate, FirstSeenDate: first, LastSeenDate: record,
+				Explanation: explanation,
+			}
+			if err := s.Subs.Create(ctx, sub); err != nil { // параллельный дубль -> ErrConflict
+				return err
+			}
+			subID = sub.ID
+			created = true
+		default:
+			return err
 		}
-		out, err = s.Subs.GetByID(ctx, userID, sub.ID) // с данными мерчанта (JOIN)
+		if err := s.Amounts.Upsert(ctx, &domain.AmountHistory{
+			SubscriptionID: subID, CardID: cardID, Amount: in.Amount, Currency: currency,
+			ChargedAt: record, Source: domain.SourceManual,
+		}); err != nil {
+			return err
+		}
+		out, err = s.Subs.GetByID(ctx, userID, subID) // с данными мерчанта (JOIN)
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	it := s.item(*out)
-	return &it, nil
+	return &it, created, nil
 }
-
-// ---- смена статуса --------------------------------------------------------
 
 // ChangeState применяет действие (confirm/hide/reject/restore) к подписке пользователя.
 // Проверка текущего статуса и запись previous_state идут в одной транзакции; чужая или

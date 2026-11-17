@@ -201,6 +201,43 @@ func (r *subscriptionRepo) Update(ctx context.Context, userID, id uuid.UUID, u d
 	return nil
 }
 
+func (r *subscriptionRepo) FindByNormalizedMerchant(ctx context.Context, userID uuid.UUID, normalizedName string, cadence domain.Cadence) (*domain.Subscription, error) {
+	return scanSubscription(r.db.DB(ctx).QueryRow(ctx,
+		subSelect+` WHERE s.user_id = $1 AND m.normalized_name = $2 AND s.cadence = $3
+		 ORDER BY s.created_at, s.id LIMIT 1`, userID, normalizedName, cadence))
+}
+
+func (r *subscriptionRepo) ApplyManual(ctx context.Context, userID, id uuid.UUID, m domain.ManualMerge) error {
+	tag, err := r.db.DB(ctx).Exec(ctx, `
+		UPDATE subscriptions SET
+			state              = 'active',
+			previous_state     = NULL,
+			is_manual          = TRUE,
+			confidence_score   = 1,
+			title              = COALESCE($3, title),
+			typical_amount     = $4,
+			previous_amount    = COALESCE($5, previous_amount),
+			currency           = $6,
+			next_expected_date = $7,
+			card_id            = COALESCE($8, card_id),
+			card_last4         = COALESCE($9, card_last4),
+			is_trial           = $10,
+			explanation        = COALESCE($11, explanation),
+			first_seen_date    = LEAST(first_seen_date, $12::date),
+			last_seen_date     = GREATEST(last_seen_date, $13::date),
+			updated_at         = now()
+		WHERE id = $1 AND user_id = $2`,
+		id, userID, m.Title, m.TypicalAmount, nullDecimal(m.PreviousAmount), m.Currency, m.NextExpectedDate,
+		m.CardID, m.CardLast4, m.IsTrial, m.Explanation, m.FirstSeenDate, m.LastSeenDate)
+	if err != nil {
+		return mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
 func (r *subscriptionRepo) UpdateState(ctx context.Context, userID, id uuid.UUID, from, to domain.State, previous *domain.State) error {
 	tag, err := r.db.DB(ctx).Exec(ctx, `
 		UPDATE subscriptions SET state = $4, previous_state = $5, updated_at = now()
