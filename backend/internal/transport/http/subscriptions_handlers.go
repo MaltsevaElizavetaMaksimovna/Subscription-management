@@ -134,6 +134,7 @@ type subscriptionWithHistoryDTO struct {
 
 type createSubscriptionRequest struct {
 	MerchantName     string       `json:"merchant_name" validate:"required,max=255"`
+	Title            *string      `json:"title" validate:"omitempty,max=255"`
 	Amount           json.Number  `json:"amount" validate:"required"`
 	PreviousAmount   *json.Number `json:"previous_amount"`
 	Currency         string       `json:"currency" validate:"max=3"`
@@ -382,12 +383,17 @@ func (h *subscriptionHandlers) create(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	it, err := h.svc.CreateManual(r.Context(), principal(r).UserID, in)
+	it, created, err := h.svc.CreateManual(r.Context(), principal(r).UserID, in)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	WriteData(w, r, http.StatusCreated, toSubscriptionDTO(*it))
+	// 201 - создана новая подписка; 200 - запрос слит с уже существующей (тот же id).
+	status := http.StatusCreated
+	if !created {
+		status = http.StatusOK
+	}
+	WriteData(w, r, status, toSubscriptionDTO(*it))
 }
 
 func (req createSubscriptionRequest) toInput() (usecase.CreateInput, error) {
@@ -420,7 +426,7 @@ func (req createSubscriptionRequest) toInput() (usecase.CreateInput, error) {
 		MerchantName: req.MerchantName, Amount: amount, PreviousAmount: prev, Currency: req.Currency,
 		Cadence: subdomain.Cadence(req.Cadence), NextExpectedDate: next, FirstSeenDate: first, LastSeenDate: last,
 		CardID: cardID, CardLast4: req.CardLast4, IsTrial: req.IsTrial, Explanation: req.Explanation,
-		State: subdomain.State(req.State),
+		State: subdomain.State(req.State), Title: req.Title,
 	}, nil
 }
 
