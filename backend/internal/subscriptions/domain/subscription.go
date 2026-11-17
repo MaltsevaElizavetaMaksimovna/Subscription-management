@@ -150,6 +150,23 @@ type SubscriptionFilter struct {
 	Offset        int
 }
 
+// ManualMerge - данные ручного добавления, которыми обновляется уже существующая подписка.
+// Всегда выставляет state = active (previous_state очищается), is_manual = true, confidence_score = 1.
+// nil-поля не меняют текущее значение; даты расширяют диапазон просмотра (LEAST/GREATEST).
+type ManualMerge struct {
+	Title            *string
+	TypicalAmount    decimal.Decimal
+	PreviousAmount   *decimal.Decimal
+	Currency         string
+	NextExpectedDate time.Time
+	CardID           *uuid.UUID
+	CardLast4        *string
+	IsTrial          bool
+	Explanation      *string
+	FirstSeenDate    time.Time
+	LastSeenDate     time.Time
+}
+
 // SubscriptionUpdate — частичное обновление (nil — поле не меняется).
 type SubscriptionUpdate struct {
 	TypicalAmount    *decimal.Decimal
@@ -174,6 +191,11 @@ type SubscriptionRepository interface {
 	GetByID(ctx context.Context, userID, id uuid.UUID) (*Subscription, error)
 	List(ctx context.Context, userID uuid.UUID, f SubscriptionFilter) ([]Subscription, error)
 	Update(ctx context.Context, userID, id uuid.UUID, u SubscriptionUpdate) error
+	// FindByNormalizedMerchant ищет подписку пользователя на получателя с таким нормализованным названием
+	// (merchants.normalized_name) и периодичностью - ключ слияния ручных подписок. Нет - ErrNotFound.
+	FindByNormalizedMerchant(ctx context.Context, userID uuid.UUID, normalizedName string, cadence Cadence) (*Subscription, error)
+	// ApplyManual применяет к существующей подписке данные ручного добавления (см. ManualMerge).
+	ApplyManual(ctx context.Context, userID, id uuid.UUID, m ManualMerge) error
 	// UpdateState меняет state и previous_state, только если текущий state равен from (оптимистичная
 	// проверка внутри транзакции). Если строка не найдена или state уже другой - ErrInvalidTransition.
 	// Состояние меняется только этим методом: SubscriptionUpdate его не содержит.
