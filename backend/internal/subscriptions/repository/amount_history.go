@@ -102,6 +102,25 @@ func (r *amountHistoryRepo) ListBySubscriptionRange(ctx context.Context, subscri
 	return collectHistory(rows)
 }
 
+func (r *amountHistoryRepo) ListChargesByUser(ctx context.Context, userID uuid.UUID, from, to time.Time) ([]domain.AmountHistory, error) {
+	rows, err := r.db.DB(ctx).Query(ctx, `
+		SELECT h.id, h.subscription_id, h.transaction_id, h.card_id, h.amount, h.currency, h.charged_at, h.source, h.created_at
+		FROM subscription_amount_history h
+		JOIN subscriptions s ON s.id = h.subscription_id
+		WHERE s.user_id = $1 AND s.state = 'active'
+		  AND h.charged_at BETWEEN $2::date AND $3::date
+		  AND h.source <> 'corrected'
+		  AND (h.transaction_id IS NULL OR EXISTS (
+		        SELECT 1 FROM transactions t
+		        WHERE t.id = h.transaction_id AND t.status = 'COMPLETED' AND t.transaction_type = 'DEBIT'))
+		ORDER BY h.charged_at, h.created_at, h.id`, userID, from, to)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	return collectHistory(rows)
+}
+
 func (r *amountHistoryRepo) GetManualOnDate(ctx context.Context, subscriptionID uuid.UUID, date time.Time) (*domain.AmountHistory, error) {
 	return scanHistory(r.db.DB(ctx).QueryRow(ctx,
 		`SELECT `+ahCols+` FROM subscription_amount_history

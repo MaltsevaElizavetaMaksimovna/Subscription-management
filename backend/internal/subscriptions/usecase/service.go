@@ -360,6 +360,81 @@ func (s *Service) CreateManual(ctx context.Context, userID uuid.UUID, in CreateI
 	return &it, created, nil
 }
 
+// ---- история за месяц -----------------------------------------------------
+
+// MaxMonthsAhead - насколько месяцев вперёд можно запрашивать историю.
+const MaxMonthsAhead = 12
+
+// MonthHistory - операции активных подписок за месяц для главного экрана (GET /history).
+// month - любой день нужного месяца (учитывается только год и месяц); cardID - необязательный фильтр
+// по карте (чужая, неизвестная или непривязанная карта - carddomain.ErrNotFound). Месяц дальше чем на
+// MaxMonthsAhead вперёд от текущего - ошибка валидации month.
+func (s *Service) MonthHistory(ctx context.Context, userID uuid.UUID, month time.Time, cardID *uuid.UUID) (*domain.MonthHistory, error) {
+	today := s.today()
+	start := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)
+	currentStart := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
+	if start.After(currentStart.AddDate(0, MaxMonthsAhead, 0)) {
+		return nil, validation.New("month", "не дальше чем на 12 месяцев вперёд")
+	}
+
+	cards, err := s.Cards.ListByUser(ctx, userID, false)
+	if err != nil {
+		return nil, err
+	}
+	last4 := make(map[uuid.UUID]string, len(cards))
+	found := cardID == nil
+	for _, c := range cards {
+		last4[c.ID] = c.CardNumber
+		if cardID != nil && c.ID == *cardID && c.IsLinked {
+			found = true
+		}
+	}
+	if !found {
+		return nil, carddomain.ErrNotFound
+	}
+
+	subs, err := s.listAll(ctx, userID, domain.SubscriptionFilter{States: []domain.State{domain.StateActive}})
+	if err != nil {
+		return nil, err
+	}
+	// Запас SkippedGraceDays с обеих сторон: окно ±3 дня вокруг ожидаемых дат на краях месяца.
+	end := start.AddDate(0, 1, -1)
+	charges, err := s.Amounts.ListChargesByUser(ctx, userID,
+		start.AddDate(0, 0, -domain.SkippedGraceDays), end.AddDate(0, 0, domain.SkippedGraceDays))
+	if err != nil {
+		return nil, err
+	}
+
+	h := domain.BuildMonthHistory(subs, charges, start, today, cardID)
+	for i := range h.Items {
+		if id := h.Items[i].CardID; id != nil {
+			if n, ok := last4[*id]; ok {
+				h.Items[i].CardLast4 = n
+			}
+		}
+	}
+	return &h, nil
+}
+
+// listAll выбирает все подписки по фильтру постранично (репозиторий отдаёт не больше 200 за запрос).
+func (s *Service) listAll(ctx context.Context, userID uuid.UUID, f domain.SubscriptionFilter) ([]domain.Subscription, error) {
+	const page = 200
+	f.Limit = page
+	var out []domain.Subscription
+	for f.Offset = 0; ; f.Offset += page {
+		batch, err := s.Subs.List(ctx, userID, f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, batch...)
+		if len(batch) < page {
+			return out, nil
+		}
+	}
+}
+
+// ---- смена статуса --------------------------------------------------------
+
 // ChangeState применяет действие (confirm/hide/reject/restore) к подписке пользователя.
 // Проверка текущего статуса и запись previous_state идут в одной транзакции; чужая или
 // несуществующая подписка - domain.ErrNotFound, недопустимое действие - domain.ErrInvalidTransition.
