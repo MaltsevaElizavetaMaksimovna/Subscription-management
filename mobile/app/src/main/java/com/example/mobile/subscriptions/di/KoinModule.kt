@@ -12,6 +12,7 @@ import com.example.mobile.subscriptions.domain.session.SessionManager
 import com.example.mobile.subscriptions.domain.session.SessionStorage
 import com.example.mobile.subscriptions.domain.time.AppClock
 import com.example.mobile.subscriptions.domain.time.UtcClock
+import com.example.mobile.subscriptions.ui.viewmodel.FindingsViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.FormMode
 import com.example.mobile.subscriptions.ui.viewmodel.LoginViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.MainViewModel
@@ -64,5 +65,9 @@ val viewModelModule = module {
 
     viewModel { (subscriptionId: String) ->
         SubscriptionDetailsViewModel(subscriptionId, get(), get(), get())
+    }
+
+    viewModel {
+        FindingsViewModel(get())
     }
 }

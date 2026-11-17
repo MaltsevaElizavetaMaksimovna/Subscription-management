@@ -6,6 +6,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.example.mobile.subscriptions.ui.activity.CalendarScreen
 import com.example.mobile.subscriptions.ui.activity.ChangeSubscriptionScreen
+import com.example.mobile.subscriptions.ui.activity.FindingsScreen
 import com.example.mobile.subscriptions.ui.activity.LoginScreen
 import com.example.mobile.subscriptions.ui.activity.MySubscriptionsScreen
 import com.example.mobile.subscriptions.ui.activity.NewSubscriptionScreen
@@ -112,7 +113,9 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
         )
     }
 
-    composable<NewFoundsRoute> {}
+    composable<NewFoundsRoute> {
+        FindingsScreen(onBackClick = { navController.popBackStack() })
+    }
 
     composable<NewSubscriptionRoute> {
         NewSubscriptionScreen(
