@@ -111,6 +111,8 @@ func NewRouter(d Deps) http.Handler {
 				r.Patch("/{id}/default", cards.setDefault)
 			})
 
+			r.Get("/history", subs.monthHistory)
+
 			r.Route("/subscriptions", func(r chi.Router) {
 				r.Get("/", subs.list)
 				r.Post("/", subs.create)

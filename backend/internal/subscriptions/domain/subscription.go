@@ -216,6 +216,10 @@ type AmountHistoryRepository interface {
 	// GetManualOnDate возвращает запись без транзакции (manual/corrected) подписки на указанную дату
 	// или ErrNotFound. На (subscription_id, charged_at) для таких записей действует уникальный индекс.
 	GetManualOnDate(ctx context.Context, subscriptionID uuid.UUID, date time.Time) (*AmountHistory, error)
+	// ListChargesByUser - совершённые списания активных (state = active) подписок пользователя за период
+	// по charged_at (включительно), по возрастанию даты. В выборку входят записи истории, кроме corrected,
+	// у которых нет транзакции (ручная запись) либо транзакция COMPLETED и DEBIT.
+	ListChargesByUser(ctx context.Context, userID uuid.UUID, from, to time.Time) ([]AmountHistory, error)
 	// ListByUser — истории всех подписок пользователя одним запросом.
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]AmountHistory, error)
 	GetLast(ctx context.Context, subscriptionID uuid.UUID) (*AmountHistory, error)
