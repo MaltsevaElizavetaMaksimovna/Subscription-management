@@ -416,6 +416,26 @@ func (s *Service) Me(ctx context.Context, userID uuid.UUID) (*userdomain.User, e
 	return u, nil
 }
 
+// UpdateDisplayName меняет отображаемое имя и возвращает обновлённый профиль. Пробелы по краям
+// обрезаются; nil, пустая и состоящая из пробелов строка удаляют имя; максимум 100 символов
+// (иначе ValidationError по полю display_name). Отсутствующий или отключённый пользователь - ErrUnauthorized.
+func (s *Service) UpdateDisplayName(ctx context.Context, userID uuid.UUID, raw *string) (*userdomain.User, error) {
+	name, err := normalizeDisplayName(raw)
+	if err != nil {
+		return nil, &domain.ValidationError{Fields: map[string]string{"display_name": err.Error()}}
+	}
+	if _, err := s.Me(ctx, userID); err != nil { // проверка, что пользователь существует и не отключён
+		return nil, err
+	}
+	if err := s.d.Users.UpdateDisplayName(ctx, userID, name); err != nil {
+		if errors.Is(err, userdomain.ErrNotFound) {
+			return nil, domain.ErrUnauthorized
+		}
+		return nil, err
+	}
+	return s.Me(ctx, userID)
+}
+
 // Sessions — активные сессии пользователя.
 func (s *Service) Sessions(ctx context.Context, userID, currentSID uuid.UUID) ([]SessionView, error) {
 	list, err := s.d.Sessions.ListActive(ctx, userID, s.d.Clock.Now())
