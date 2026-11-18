@@ -102,6 +102,13 @@ func NewRouter(d Deps) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(d.Authn.Require)
 
+			// Профиль: GET /users/me - то же, что GET /auth/me.
+			r.Route("/users", func(r chi.Router) {
+				r.Use(NoStore)
+				r.Get("/me", h.me)
+				r.Patch("/me", h.updateMe)
+			})
+
 			r.Route("/cards", func(r chi.Router) {
 				r.Get("/", cards.list)
 				r.Post("/", cards.create)
