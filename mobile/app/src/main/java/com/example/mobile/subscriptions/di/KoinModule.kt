@@ -56,7 +56,7 @@ val viewModelModule = module {
     }
 
     viewModel {
-        ProfileViewModel(get(), get())
+        ProfileViewModel(get(), get(), get())
     }
 
     viewModel { (mode: FormMode) ->
