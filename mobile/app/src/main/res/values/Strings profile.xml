@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="cd_more">Ещё</string>
+
+    <string name="profile_section_params">Параметры и управление</string>
+
+    <string name="profile_cards_title">Карты</string>
+    <string name="profile_cards_subtitle">Привязка и удаление карт</string>
+
+    <string name="profile_notifications_title">Уведомления</string>
+    <string name="profile_notifications_subtitle">Настройка push и каналов связи</string>
+
+    <string name="profile_hidden_title">Скрытые и отклонённые</string>
+    <string name="profile_hidden_subtitle">Архив регулярных списаний</string>
+
+    <string name="profile_rules_title">Правила обнаружения</string>
+    <string name="profile_rules_subtitle">Пороги алгоритма детекции</string>
+
+    <string name="profile_about_title">О сервисе</string>
+    <string name="profile_about_subtitle">Версия %1$s · Умный AI-биллинг</string>
+
+</resources>
