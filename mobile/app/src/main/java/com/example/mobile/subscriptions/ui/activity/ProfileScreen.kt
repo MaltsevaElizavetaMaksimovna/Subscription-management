@@ -17,19 +17,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mobile.subscriptions.R
 import com.example.mobile.subscriptions.ui.components.Profile.ProfileHeaderCard
 import com.example.mobile.subscriptions.ui.components.Profile.ProfileMenuRow
 import com.example.mobile.subscriptions.ui.components.Profile.ProfileTopBar
-import com.example.mobile.subscriptions.ui.theme.SubscriptionsTheme
+import com.example.mobile.subscriptions.ui.components.SectionTitle
 import com.example.mobile.subscriptions.ui.util.rememberAppVersion
 import com.example.mobile.subscriptions.ui.viewmodel.ProfileViewModel
 import org.koin.androidx.compose.koinViewModel
@@ -145,16 +143,6 @@ private fun ProfileContent(
             }
         }
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text.uppercase(),
-        modifier = Modifier.padding(start = 4.dp),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
 }
 
 @Composable

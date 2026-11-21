@@ -4,6 +4,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import com.example.mobile.subscriptions.ui.activity.AboutScreen
 import com.example.mobile.subscriptions.ui.activity.CalendarScreen
 import com.example.mobile.subscriptions.ui.activity.ChangeSubscriptionScreen
 import com.example.mobile.subscriptions.ui.activity.FindingsScreen
@@ -13,6 +14,7 @@ import com.example.mobile.subscriptions.ui.activity.NewSubscriptionScreen
 import com.example.mobile.subscriptions.ui.activity.NotificationsScreen
 import com.example.mobile.subscriptions.ui.activity.ProfileScreen
 import com.example.mobile.subscriptions.ui.activity.RegistrationScreen
+import com.example.mobile.subscriptions.ui.activity.RulesScreen
 import com.example.mobile.subscriptions.ui.activity.SubscriptionDetailsScreen
 import com.example.mobile.subscriptions.ui.activity.SubscriptionsScreen
 
@@ -133,7 +135,9 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
 
     composable<ProfileRoute> {
         ProfileScreen(
-            onBackClick = { navController.popBackStack() }
+            onBackClick = { navController.popBackStack() },
+            onRulesClick = { navController.navigate(RulesRoute) { launchSingleTop = true } },
+            onAboutClick = { navController.navigate(AboutRouting) { launchSingleTop = true } }
         )
     }
 
@@ -154,7 +158,15 @@ fun NavGraphBuilder.detailsGraph(navController: NavHostController) {
         )
     }
 
-    composable<RulesRoute> {}
+    composable<RulesRoute> {
+        RulesScreen(
+            onBackClick = { navController.popBackStack() }
+        )
+    }
 
-    composable<AboutRouting> {}
+    composable<AboutRouting> {
+        AboutScreen(
+            onBackClick = { navController.popBackStack() }
+        )
+    }
 }
