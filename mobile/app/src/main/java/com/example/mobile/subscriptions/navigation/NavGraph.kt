@@ -1,18 +1,24 @@
 package com.example.mobile.subscriptions.navigation
 
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import com.example.mobile.subscriptions.ui.activity.AboutScreen
 import com.example.mobile.subscriptions.ui.activity.CalendarScreen
+import com.example.mobile.subscriptions.ui.activity.CardsScreen
 import com.example.mobile.subscriptions.ui.activity.ChangeSubscriptionScreen
 import com.example.mobile.subscriptions.ui.activity.FindingsScreen
+import com.example.mobile.subscriptions.ui.activity.HiddenScreen
 import com.example.mobile.subscriptions.ui.activity.LoginScreen
 import com.example.mobile.subscriptions.ui.activity.MySubscriptionsScreen
 import com.example.mobile.subscriptions.ui.activity.NewSubscriptionScreen
 import com.example.mobile.subscriptions.ui.activity.NotificationsScreen
 import com.example.mobile.subscriptions.ui.activity.ProfileScreen
 import com.example.mobile.subscriptions.ui.activity.RegistrationScreen
+import com.example.mobile.subscriptions.ui.activity.RulesScreen
 import com.example.mobile.subscriptions.ui.activity.SubscriptionDetailsScreen
 import com.example.mobile.subscriptions.ui.activity.SubscriptionsScreen
 
@@ -132,12 +138,31 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
     }
 
     composable<ProfileRoute> {
+        val context = LocalContext.current
         ProfileScreen(
-            onBackClick = { navController.popBackStack() }
+            onBackClick = { navController.popBackStack() },
+            onCardsClick = { navController.navigate(CardsRoute) { launchSingleTop = true } },
+            onNotificationsSettingsClick = {
+                Toast.makeText(
+                    context, "Экран находится на стадии разработки",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onHiddenClick = { navController.navigate(HiddenRoute) { launchSingleTop = true } },
+            onRulesClick = { navController.navigate(RulesRoute) { launchSingleTop = true } },
+            onAboutClick = { navController.navigate(AboutRouting) { launchSingleTop = true } }
         )
     }
 
-    composable<HiddenRoute> {}
+    composable<HiddenRoute> {
+        HiddenScreen(
+            onBackClick = { navController.popBackStack() },
+            onSubscriptionClick = { id ->
+                navController.navigate(SubscriptionDetailsRoute(id)) { launchSingleTop = true }
+            }
+        )
+    }
+    composable<CardsRoute> { CardsScreen(onBackClick = { navController.popBackStack() }) }
 
     composable<NotificationsSettingsRoute> {}
 }
@@ -154,7 +179,15 @@ fun NavGraphBuilder.detailsGraph(navController: NavHostController) {
         )
     }
 
-    composable<RulesRoute> {}
+    composable<RulesRoute> {
+        RulesScreen(
+            onBackClick = { navController.popBackStack() }
+        )
+    }
 
-    composable<AboutRouting> {}
+    composable<AboutRouting> {
+        AboutScreen(
+            onBackClick = { navController.popBackStack() }
+        )
+    }
 }

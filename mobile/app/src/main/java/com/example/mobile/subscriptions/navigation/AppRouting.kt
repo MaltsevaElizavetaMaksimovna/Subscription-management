@@ -45,6 +45,9 @@ data class ChangeRoute(val subscriptionId: String)
 object ProfileRoute
 
 @Serializable
+object CardsRoute
+
+@Serializable
 object RulesRoute
 
 @Serializable

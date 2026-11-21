@@ -360,6 +360,15 @@ class MockSubscriptionRepository(
     private fun validationError(details: Map<String, String>) =
         ApiException(ApiErrorCode.VALIDATION_ERROR, "Ошибка валидации данных", details)
 
+    fun removeSubscriptionsOfCard(cardId: String): Int {
+        val removed = data().filter { it.card_id == cardId }.map { it.id }.toSet()
+        if (removed.isEmpty()) return 0
+        store = data().filterNot { it.id in removed }
+        historyStore = historyStore - removed
+        refundStore = refundStore - removed
+        return removed.size
+    }
+
     private fun data(): List<SubscriptionDto> = store ?: seed().also { store = it }
 
     private fun find(id: String): SubscriptionDto =
