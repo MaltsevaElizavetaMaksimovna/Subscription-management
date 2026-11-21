@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="rules_title">Правила обнаружения</string>
+    <string name="rules_threshold_title">Порог уверенности</string>
+    <string name="rules_threshold_hint">Показывать находки с уверенностью от</string>
+    <string name="rules_threshold_low">Низкая</string>
+    <string name="rules_threshold_medium">Средняя</string>
+    <string name="rules_threshold_high">Высокая</string>
+    <string name="rules_section_matching">Правила сопоставления</string>
+    <string name="rules_week">Неделя: интервал 7 дней ±1</string>
+    <string name="rules_month">Месяц: интервал 28–31 день ±3</string>
+    <string name="rules_year">Год: интервал 365 дней ±7</string>
+
+    <string name="rules_amount" formatted="false">Сумма: отклонение до 5% считаем той же подпиской, больше — ростом цены</string>
+    <string name="rules_min_repeats">Минимум повторов: 3 (для годовых 2)</string>
+
+    <string name="about_title">О сервисе</string>
+    <string name="about_app_name">Контроль подписок</string>
+    <string name="about_version">Версия %1$s (демо)</string>
+    <string name="about_test_data_title">Данные тестовые: история операций и получатели вымышлены</string>
+    <string name="about_test_data_text">Все транзакции сгенерированы в демонстрационных целях для проверки интерфейса.</string>
+    <string name="about_no_cancel_title">Сервис не отменяет подписки у поставщиков, он показывает и предупреждает</string>
+    <string name="about_no_cancel_text">Управление договором и отключение тарифа производятся на стороне поставщика услуг.</string>
+    <string name="about_rare_use_title">Предположения о редком использовании строятся по тестовым признакам и не являются фактом</string>
+    <string name="about_rare_use_text">Аналитические алгоритмы не имеют прямого доступа к вашим учётным записям.</string>
+    <string name="about_footer_title">Безопасный банковский контур</string>
+
+</resources>
