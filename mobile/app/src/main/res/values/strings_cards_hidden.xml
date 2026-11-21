@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="cards_title">Карты</string>
+    <string name="cd_add_card">Привязать карту</string>
+    <string name="cd_delete_card">Удалить карту</string>
+    <string name="cards_empty">Привязанных карт пока нет</string>
+    <string name="cards_empty_hint">Нажмите «+», чтобы привязать карту</string>
+    <string name="cards_error">Не удалось загрузить карты</string>
+    <string name="cards_item_subtitle">•• %1$s · %2$s · %3$s</string>
+
+    <string name="card_type_debit">Дебетовая</string>
+    <string name="card_type_credit">Кредитная</string>
+    <string name="card_type_prepaid">Предоплаченная</string>
+
+    <string name="payment_system_visa">Visa</string>
+    <string name="payment_system_mastercard">Mastercard</string>
+    <string name="payment_system_mir">Мир</string>
+
+    <string name="cards_delete_title">Удалить карту?</string>
+    <string name="cards_delete_text">Карта •• %1$s будет удалена вместе со всеми подписками, привязанными к ней, и их историей. Это действие нельзя отменить.</string>
+    <string name="cards_delete_confirm">Удалить</string>
+
+    <string name="cards_added">Карта привязана</string>
+    <string name="cards_deleted">Карта удалена</string>
+    <string name="cards_deleted_with_subscriptions">Карта удалена. Вместе с ней удалено: %1$s</string>
+
+    <string name="cards_form_title">Привязать карту</string>
+    <string name="cards_form_last4">Последние 4 цифры</string>
+    <string name="cards_form_type">Тип карты</string>
+    <string name="cards_form_system">Платёжная система</string>
+    <string name="cards_form_bank">Банк</string>
+    <string name="cards_form_name">Название карты (необязательно)</string>
+    <string name="cards_form_submit">Привязать</string>
+
+    <string name="cards_error_last4">Введите ровно 4 цифры</string>
+    <string name="cards_error_bank_empty">Укажите банк</string>
+    <string name="cards_error_too_long">Не больше 100 символов</string>
+
+    <string name="hidden_title">Скрытые и отклонённые</string>
+    <string name="hidden_tab_hidden">Скрытые (%1$d)</string>
+    <string name="hidden_tab_rejected">Отклонённые (%1$d)</string>
+    <string name="hidden_empty_hidden">Скрытых подписок нет</string>
+    <string name="hidden_empty_rejected">Отклонённых подписок нет</string>
+    <string name="hidden_item_subtitle">%1$s · %2$s</string>
+    <string name="hidden_restore">Вернуть</string>
+    <string name="hidden_restored_to_list">Подписка возвращена в список</string>
+    <string name="hidden_restored_to_findings">Подписка возвращена в находки</string>
+
+</resources>

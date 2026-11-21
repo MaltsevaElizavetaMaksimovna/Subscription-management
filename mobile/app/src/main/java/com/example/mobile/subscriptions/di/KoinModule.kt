@@ -12,8 +12,10 @@ import com.example.mobile.subscriptions.domain.session.SessionManager
 import com.example.mobile.subscriptions.domain.session.SessionStorage
 import com.example.mobile.subscriptions.domain.time.AppClock
 import com.example.mobile.subscriptions.domain.time.UtcClock
+import com.example.mobile.subscriptions.ui.viewmodel.CardsViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.FindingsViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.FormMode
+import com.example.mobile.subscriptions.ui.viewmodel.HiddenViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.LoginViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.MainViewModel
 import com.example.mobile.subscriptions.ui.viewmodel.MySubscriptionsViewModel
@@ -36,8 +38,11 @@ val viewModelModule = module {
         MockAuthRepository(sessionManager = get(), simulateLatency = { delay(600) })
     }
 
-    single<SubscriptionRepository> { MockSubscriptionRepository(clock = get()) }
-    single<CardRepository> { MockCardRepository() }
+    single { MockSubscriptionRepository(clock = get()) }
+    single<SubscriptionRepository> { get<MockSubscriptionRepository>() }
+    single<CardRepository> {
+        MockCardRepository(subscriptions = get(), simulateLatency = { delay(400) })
+    }
 
     viewModel {
         MainViewModel(get(), get())
@@ -69,5 +74,13 @@ val viewModelModule = module {
 
     viewModel {
         FindingsViewModel(get())
+    }
+
+    viewModel {
+        HiddenViewModel(get())
+    }
+
+    viewModel {
+        CardsViewModel(get(), get())
     }
 }
