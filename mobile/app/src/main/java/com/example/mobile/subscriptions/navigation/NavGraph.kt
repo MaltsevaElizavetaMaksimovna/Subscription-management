@@ -115,7 +115,19 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
 
     composable<NotificationsRoute> {
         NotificationsScreen(
-
+            onBackClick = {
+                navController.popBackStack()
+            },
+            onSubscriptionClick = { subscriptionId ->
+                navController.navigate(SubscriptionDetailsRoute(subscriptionId)) {
+                    launchSingleTop = true
+                }
+            },
+            onFindingClick = {
+                navController.navigate(NewFoundsRoute) {
+                    launchSingleTop = true
+                }
+            }
         )
     }
 

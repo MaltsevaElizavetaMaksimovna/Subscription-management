@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="notifications_mark_all_read">Прочитать все</string>
+
+    <string name="notifications_filter_all">Все</string>
+    <string name="notifications_filter_price">Цена</string>
+    <string name="notifications_filter_trial">Пробный период</string>
+    <string name="notifications_filter_charges">Списания</string>
+    <string name="notifications_filter_findings">Находки</string>
+
+    <string name="notifications_empty">Уведомлений пока нет</string>
+    <string name="notifications_empty_filter">В этой категории пока ничего нет</string>
+    <string name="notifications_error">Не удалось загрузить уведомления</string>
+
+    <plurals name="notifications_new_count">
+        <item quantity="one">%d новое</item>
+        <item quantity="few">%d новых</item>
+        <item quantity="many">%d новых</item>
+        <item quantity="other">%d новых</item>
+    </plurals>
+
+    <string name="notif_finding_title">Новая находка: %1$s</string>
+    <string name="notif_finding_body">~%1$s %2$s, регулярность около %3$d дней. Проверьте</string>
+    <string name="notif_finding_action">Проверить находку</string>
+
+    <string name="notif_upcoming_title">%1$s спишется %2$s</string>
+    <string name="notif_upcoming_body">%1$s, %2$s</string>
+
+    <string name="notif_trial_title">%1$s: пробный период заканчивается %2$s</string>
+    <string name="notif_trial_body">Тогда спишется %1$s</string>
+
+    <string name="notif_price_title">%1$s: цена выросла с %2$s до %3$s</string>
+    <string name="notif_price_body">+%1$s %2$s</string>
+
+    <string name="notif_missed_title">Списание %1$s не поступило</string>
+    <string name="notif_missed_body_month">Пропущено списание за %1$s</string>
+    <string name="notif_missed_body_date">Ожидали списание %1$s</string>
+
+    <string name="notif_refund_title">Возврат %1$s — %2$s</string>
+    <string name="notif_refund_body_card">Средства возвращены на карту •• %1$s</string>
+    <string name="notif_refund_body">Средства возвращены</string>
+
+    <string name="notif_per_week">в неделю</string>
+    <string name="notif_per_month">в месяц</string>
+    <string name="notif_per_year">в год</string>
+
+    <string-array name="months_full_nominative">
+        <item>январь</item><item>февраль</item><item>март</item>
+        <item>апрель</item><item>май</item><item>июнь</item>
+        <item>июль</item><item>август</item><item>сентябрь</item>
+        <item>октябрь</item><item>ноябрь</item><item>декабрь</item>
+    </string-array>
+</resources>
