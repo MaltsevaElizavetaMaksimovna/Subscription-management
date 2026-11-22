@@ -2,6 +2,7 @@ package com.example.mobile.subscriptions
 
 import android.app.Application
 import com.example.mobile.subscriptions.di.viewModelModule
+import com.example.mobile.subscriptions.domain.repository.NotificationRepository
 import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
 import com.example.mobile.subscriptions.domain.session.SessionManager
 import com.example.mobile.subscriptions.domain.session.SessionState
@@ -19,6 +20,8 @@ class App : Application() {
     private val sessionManager: SessionManager by inject()
     private val subscriptionRepository: SubscriptionRepository by inject()
 
+    private val notificationRepository: NotificationRepository by inject()
+
     override fun onCreate() {
         super.onCreate()
 
@@ -29,7 +32,10 @@ class App : Application() {
 
         appScope.launch {
             sessionManager.state.collect { state ->
-                if (state is SessionState.Unauthenticated) subscriptionRepository.clear()
+                if (state is SessionState.Unauthenticated) {
+                    subscriptionRepository.clear()
+                    notificationRepository.clear()
+                }
             }
         }
     }
