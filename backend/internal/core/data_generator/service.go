@@ -73,7 +73,7 @@ func (s *Service) GenerateCards(ctx context.Context, userID uuid.UUID, in CardsI
 	var res CardsResult
 	res.Seed = seed
 	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
-		cards, err := s.createCards(ctx, userID, in.Count, seed)
+		cards, err := s.createCards(ctx, userID, in.Count, seed, true)
 		res.Cards = cards
 		return err
 	})
@@ -84,7 +84,8 @@ func (s *Service) GenerateCards(ctx context.Context, userID uuid.UUID, in CardsI
 }
 
 // createCards создаёт count синтетических карт (nil — случайно 1–3, но не больше свободного лимита).
-func (s *Service) createCards(ctx context.Context, userID uuid.UUID, count *int, seed int64) ([]carddomain.Card, error) {
+// linked=false - карты «доступны для привязки»: без флага по умолчанию, видны только в GET /cards/available.
+func (s *Service) createCards(ctx context.Context, userID uuid.UUID, count *int, seed int64, linked bool) ([]carddomain.Card, error) {
 	existing, err := s.Cards.ListByUser(ctx, userID, false)
 	if err != nil {
 		return nil, err
@@ -122,7 +123,8 @@ func (s *Service) createCards(ctx context.Context, userID uuid.UUID, count *int,
 	cards := GenerateCardsExcluding(rng, userID, n, digits, names)
 	for i := range cards {
 		cards[i].ID = uuid.New() // seed определяет содержимое, но не идентификаторы
-		cards[i].IsDefault = !hasDefault && i == 0
+		cards[i].IsLinked = linked
+		cards[i].IsDefault = linked && !hasDefault && i == 0
 		if err := s.Cards.Create(ctx, &cards[i]); err != nil {
 			return nil, err
 		}
@@ -150,14 +152,14 @@ func (s *Service) resolveCards(ctx context.Context, userID uuid.UUID, ids []uuid
 		}
 		return used, nil, nil
 	}
-	active, err := s.Cards.ListByUser(ctx, userID, true)
+	active, err := s.Cards.ListLinked(ctx, userID, true) // непривязанные карты без явного card_ids не трогаем
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(active) > 0 {
 		return active, nil, nil
 	}
-	created, err = s.createCards(ctx, userID, nil, seed)
+	created, err = s.createCards(ctx, userID, nil, seed, true)
 	return created, created, err
 }
 
@@ -340,7 +342,7 @@ func (s *Service) pickCard(ctx context.Context, userID uuid.UUID, id *uuid.UUID,
 		}
 		return cards[0], nil, nil
 	}
-	active, err := s.Cards.ListByUser(ctx, userID, true) // карта по умолчанию идёт первой
+	active, err := s.Cards.ListLinked(ctx, userID, true) // карта по умолчанию идёт первой
 	if err != nil {
 		return card, nil, err
 	}
@@ -348,7 +350,7 @@ func (s *Service) pickCard(ctx context.Context, userID uuid.UUID, id *uuid.UUID,
 		return active[0], nil, nil
 	}
 	one := 1
-	created, err = s.createCards(ctx, userID, &one, seed)
+	created, err = s.createCards(ctx, userID, &one, seed, true)
 	if err != nil {
 		return card, nil, err
 	}
@@ -407,4 +409,40 @@ func (s *Service) persist(ctx context.Context, txs []txdomain.Transaction) (int,
 		}
 	}
 	return len(txs), nil
+}
+
+// ---- первичная выдача данных новому пользователю ------------------------------
+
+const (
+	// ProvisionMonths - глубина истории, которую получает новый пользователь.
+	ProvisionMonths = 18
+	// provisionCardsMin/Max - сколько «доступных» карт получает новый пользователь.
+	provisionCardsMin = 2
+	provisionCardsMax = 3
+)
+
+// Provision готовит нового пользователя: 2-3 непривязанные синтетические карты и историю их операций за
+// ProvisionMonths месяцев. Карты видны в GET /cards/available; подписки ищутся только после привязки.
+// Вызывается внутри транзакции регистрации (вложенный WithTx переиспользует её).
+func (s *Service) Provision(ctx context.Context, userID uuid.UUID) error {
+	return s.provision(ctx, userID, newSeed(nil))
+}
+
+func (s *Service) provision(ctx context.Context, userID uuid.UUID, seed int64) error {
+	today := s.today()
+	n := provisionCardsMin + rand.IntN(provisionCardsMax-provisionCardsMin+1)
+	return s.Tx.WithTx(ctx, func(ctx context.Context) error {
+		cards, err := s.createCards(ctx, userID, &n, seed, false)
+		if err != nil {
+			return err
+		}
+		h, err := GenerateHistory(HistoryParams{
+			UserID: userID, Seed: seed, From: today.AddDate(0, -ProvisionMonths, 0), To: today, Cards: cards,
+		})
+		if err != nil {
+			return err
+		}
+		_, err = s.persist(ctx, h.Transactions)
+		return err
+	})
 }

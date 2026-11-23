@@ -112,18 +112,22 @@ func run() error {
 	limiter := memory.NewLimiter(clk)
 	sessions := authrepo.NewSessionRepository(txm)
 
+	cards := cardrepo.NewCardRepository(txm)
+	merchants := txrepo.NewMerchantRepository(txm)
+	transactions := txrepo.NewTransactionRepository(txm)
+
+	// синтетические данные: при регистрации выдаём пользователю карты для привязки (см. Deps.OnRegistered)
+	generator := &datagenerator.Service{Tx: txm, Cards: cards, Merchants: merchants, Transactions: transactions, Clock: clk}
+
 	svc := usecase.NewService(usecase.Deps{
 		Tx: txm, Users: userrepo.NewUserRepository(txm), Sessions: sessions,
+		OnRegistered: generator.Provision,
 		Hasher: hasher, Tokens: tokens, Revoked: revoked, Limiter: limiter, Clock: clk, Log: log,
 		Config: usecase.Config{
 			AccessTTL: cfg.Auth.AccessTTL, RefreshTTL: cfg.Auth.RefreshTTL, RefreshAbsTTL: cfg.Auth.RefreshAbsTTL,
 			ReuseGrace: cfg.Auth.RefreshReuseGrace, MaxSessions: cfg.Auth.MaxSessions,
 		},
 	})
-
-	cards := cardrepo.NewCardRepository(txm)
-	merchants := txrepo.NewMerchantRepository(txm)
-	transactions := txrepo.NewTransactionRepository(txm)
 
 	subs := subrepo.NewSubscriptionRepository(txm)
 	amounts := subrepo.NewAmountHistoryRepository(txm)
@@ -142,13 +146,12 @@ func run() error {
 
 	handler := httpapi.NewRouter(httpapi.Deps{
 		Auth:         svc,
-		Cards:        &carduse.Service{Tx: txm, Cards: cards},
+		Cards:        &carduse.Service{Tx: txm, Cards: cards, Detection: detection, Log: log},
 		Transactions: &txuse.Service{Tx: txm, Transactions: transactions, Merchants: merchants, Cards: cards, Clock: clk},
 		Subscriptions: &subuse.Service{Tx: txm, Subs: subs,
 			Amounts: amounts, Merchants: merchants, Cards: cards, Clock: clk},
 		Detection: detection,
-		Generator: &datagenerator.Service{Tx: txm, Cards: cards, Merchants: merchants,
-			Transactions: transactions, Clock: clk},
+		Generator: generator,
 		Authn:   &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},
 		Limiter: limiter, Log: log, TrustedProxies: trusted,
 		Limits: httpapi.DefaultRateLimits(), RefreshCookie: cfg.Auth.RefreshCookie,
