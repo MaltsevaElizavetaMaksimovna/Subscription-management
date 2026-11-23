@@ -46,6 +46,9 @@ type Deps struct {
 	Clock    clock.Clock
 	Log      *slog.Logger
 	Config   Config
+	// OnRegistered - необязательный хук: вызывается в транзакции регистрации после создания пользователя
+	// (например, выдача ему «доступных» карт). Ошибка отменяет регистрацию.
+	OnRegistered func(ctx context.Context, userID uuid.UUID) error
 }
 
 // Service реализует сценарии auth.
@@ -210,6 +213,11 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, meta domain.Cl
 				return domain.ErrEmailTaken
 			}
 			return fmt.Errorf("create user: %w", err)
+		}
+		if s.d.OnRegistered != nil {
+			if err := s.d.OnRegistered(ctx, user.ID); err != nil {
+				return fmt.Errorf("on registered: %w", err)
+			}
 		}
 		var err error
 		res, revoked, err = s.issueSession(ctx, user, meta, s.d.Clock.Now())
