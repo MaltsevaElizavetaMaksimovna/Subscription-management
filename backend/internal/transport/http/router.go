@@ -12,12 +12,13 @@ import (
 	"subscriptions_analyze/internal/auth/usecase"
 	carduse "subscriptions_analyze/internal/cards/usecase"
 	datagenerator "subscriptions_analyze/internal/core/data_generator"
+	detuse "subscriptions_analyze/internal/detection/usecase"
 	subdomain "subscriptions_analyze/internal/subscriptions/domain"
 	subuse "subscriptions_analyze/internal/subscriptions/usecase"
 	txuse "subscriptions_analyze/internal/transactions/usecase"
 )
 
-// Limit — «не более Max запросов за Window на IP».
+// Limit — не более Max запросов за Window на IP
 type Limit struct {
 	Max    int64
 	Window time.Duration
@@ -26,7 +27,7 @@ type Limit struct {
 // RateLimits — лимиты по IP для публичных эндпоинтов auth.
 type RateLimits struct {
 	Register, Login, Refresh Limit
-	// Synthetic — генерация синтетических данных, на пользователя (user_id из JWT).
+	// user_id из JWT
 	Synthetic Limit
 }
 
@@ -36,7 +37,7 @@ func DefaultRateLimits() RateLimits {
 		Register: Limit{5, time.Hour},
 		Login:    Limit{20, 15 * time.Minute},
 		Refresh:  Limit{60, time.Minute},
-		// Открытый вопрос ТЗ №6: принято 10 генераций в час на пользователя.
+		// 10 генераций в час на пользователя.
 		Synthetic: Limit{10, time.Hour},
 	}
 }
@@ -48,6 +49,7 @@ type Deps struct {
 	Transactions   *txuse.Service
 	Subscriptions  *subuse.Service
 	Generator      *datagenerator.Service
+	Detection      *detuse.Service
 	Authn          *Authenticator
 	Limiter        domain.RateLimiter
 	Log            *slog.Logger
@@ -63,6 +65,7 @@ func NewRouter(d Deps) http.Handler {
 	txs := &txHandlers{svc: d.Transactions, log: d.Log}
 	subs := &subscriptionHandlers{svc: d.Subscriptions, log: d.Log}
 	syn := &syntheticHandlers{svc: d.Generator, log: d.Log}
+	det := &detectionHandlers{svc: d.Detection, log: d.Log}
 	userRL := UserRateLimit(d.Limiter, d.Log, "synthetic", d.Limits.Synthetic.Max, d.Limits.Synthetic.Window)
 	rl := func(name string, l Limit) func(http.Handler) http.Handler {
 		return RateLimit(d.Limiter, d.Log, name, l.Max, l.Window)
@@ -134,6 +137,12 @@ func NewRouter(d Deps) http.Handler {
 				r.Post("/{id}/state", subs.state)
 				r.Get("/{id}/history", subs.history)
 				r.Get("/{id}/transactions", subs.transactions)
+			})
+
+			r.Route("/detection", func(r chi.Router) {
+				r.Use(NoStore)
+				r.Post("/run", det.run)
+				r.Get("/status", det.status)
 			})
 
 			r.Route("/transactions", func(r chi.Router) {

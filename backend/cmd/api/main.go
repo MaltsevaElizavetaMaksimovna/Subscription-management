@@ -21,6 +21,8 @@ import (
 	cardrepo "subscriptions_analyze/internal/cards/repository"
 	carduse "subscriptions_analyze/internal/cards/usecase"
 	datagenerator "subscriptions_analyze/internal/core/data_generator"
+	detrepo "subscriptions_analyze/internal/detection/repository"
+	detuse "subscriptions_analyze/internal/detection/usecase"
 	"subscriptions_analyze/internal/platform/clock"
 	"subscriptions_analyze/internal/platform/config"
 	"subscriptions_analyze/internal/platform/database"
@@ -123,12 +125,28 @@ func run() error {
 	merchants := txrepo.NewMerchantRepository(txm)
 	transactions := txrepo.NewTransactionRepository(txm)
 
+	subs := subrepo.NewSubscriptionRepository(txm)
+	amounts := subrepo.NewAmountHistoryRepository(txm)
+
+	// поиск подписок: очередь и воркеры живут в этом процессе
+	detection := detuse.NewService(detuse.Deps{
+		Tx: txm, Runs: detrepo.NewRunRepository(txm), Transactions: transactions, Cards: cards,
+		Merchants: merchants, Subs: subs, Amounts: amounts, Clock: clk, Log: log,
+	})
+	// запуски, оставшиеся активными после прошлого процесса, больше никто не доведёт до конца
+	if n, err := detection.RecoverStale(ctx); err != nil {
+		return fmt.Errorf("reset stale detection runs: %w", err)
+	} else if n > 0 {
+		log.Warn("stale detection runs marked as failed", "count", n)
+	}
+
 	handler := httpapi.NewRouter(httpapi.Deps{
 		Auth:         svc,
 		Cards:        &carduse.Service{Tx: txm, Cards: cards},
 		Transactions: &txuse.Service{Tx: txm, Transactions: transactions, Merchants: merchants, Cards: cards, Clock: clk},
-		Subscriptions: &subuse.Service{Tx: txm, Subs: subrepo.NewSubscriptionRepository(txm),
-			Amounts: subrepo.NewAmountHistoryRepository(txm), Merchants: merchants, Cards: cards, Clock: clk},
+		Subscriptions: &subuse.Service{Tx: txm, Subs: subs,
+			Amounts: amounts, Merchants: merchants, Cards: cards, Clock: clk},
+		Detection: detection,
 		Generator: &datagenerator.Service{Tx: txm, Cards: cards, Merchants: merchants,
 			Transactions: transactions, Clock: clk},
 		Authn:   &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},
@@ -139,6 +157,10 @@ func run() error {
 	// фоновая очистка refresh_sessions
 	cleaner := &usecase.Cleaner{Tx: txm, Sessions: sessions, Clock: clk, Log: log}
 	go cleaner.Run(ctx, cleanupInterval)
+
+	// фоновые воркеры поиска подписок; останавливаются вместе с ctx
+	detectionDone := make(chan struct{})
+	go func() { detection.Run(ctx); close(detectionDone) }()
 
 	srv := &http.Server{
 		Addr: cfg.Server.Addr(), Handler: handler,
@@ -161,5 +183,10 @@ func run() error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	err = srv.Shutdown(shutdownCtx)
+	select { // дать воркеру записать «прерван» в запуск, который был в работе
+	case <-detectionDone:
+	case <-shutdownCtx.Done():
+	}
+	return err
 }
