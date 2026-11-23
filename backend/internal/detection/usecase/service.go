@@ -161,6 +161,13 @@ func (s *Service) Start(ctx context.Context, in StartInput) (run *domain.Run, cr
 	}
 }
 
+// StartForCard запускает поиск после привязки карты: без лимита «раз в минуту».
+// Если поиск уже идёт, возвращает текущий запуск.
+func (s *Service) StartForCard(ctx context.Context, userID, cardID uuid.UUID) (*domain.Run, error) {
+	run, _, err := s.Start(ctx, StartInput{UserID: userID, CardID: &cardID, SkipRateLimit: true})
+	return run, err
+}
+
 // Status возвращает последний запуск пользователя; nil, если запусков ещё не было.
 func (s *Service) Status(ctx context.Context, userID uuid.UUID) (*domain.Run, error) {
 	run, err := s.Runs.GetLatest(ctx, userID)

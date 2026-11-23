@@ -73,6 +73,41 @@ func (h *cardHandlers) list(w http.ResponseWriter, r *http.Request) {
 	WriteData(w, r, http.StatusOK, toCardDTOs(list))
 }
 
+// available - GET /cards/available: карты, доступные для привязки (is_linked = false).
+func (h *cardHandlers) available(w http.ResponseWriter, r *http.Request) {
+	list, err := h.svc.Available(r.Context(), principal(r).UserID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	WriteData(w, r, http.StatusOK, toCardDTOs(list))
+}
+
+type linkCardResponse struct {
+	Card      cardDTO          `json:"card"`
+	Detection *detectionRunDTO `json:"detection"` // null, если поиск не удалось запустить: POST /detection/run
+}
+
+// link - POST /cards/{id}/link: привязывает карту и запускает по ней поиск подписок.
+func (h *cardHandlers) link(w http.ResponseWriter, r *http.Request) {
+	id, err := pathUUID(r, "id", carddomain.ErrNotFound)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	res, err := h.svc.Link(r.Context(), principal(r).UserID, id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := linkCardResponse{Card: toCardDTO(*res.Card)}
+	if res.Detection != nil {
+		d := toDetectionRunDTO(*res.Detection)
+		out.Detection = &d
+	}
+	WriteData(w, r, http.StatusOK, out)
+}
+
 func (h *cardHandlers) create(w http.ResponseWriter, r *http.Request) {
 	var req createCardRequest
 	if err := decodeJSON(w, r, &req, false); err != nil {
@@ -157,9 +192,10 @@ func (h *cardHandlers) delete(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	if err := h.svc.Delete(r.Context(), principal(r).UserID, id); err != nil {
+	n, err := h.svc.Delete(r.Context(), principal(r).UserID, id)
+	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	WriteData(w, r, http.StatusOK, map[string]int64{"deleted_subscriptions": n})
 }
