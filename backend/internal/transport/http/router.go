@@ -27,7 +27,7 @@ type Limit struct {
 // RateLimits — лимиты по IP для публичных эндпоинтов auth.
 type RateLimits struct {
 	Register, Login, Refresh Limit
-	// user_id из JWT
+	// Synthetic — генерация синтетических данных, на пользователя (user_id из JWT).
 	Synthetic Limit
 }
 
@@ -115,10 +115,12 @@ func NewRouter(d Deps) http.Handler {
 			r.Route("/cards", func(r chi.Router) {
 				r.Get("/", cards.list)
 				r.Post("/", cards.create)
+				r.Get("/available", cards.available)
 				r.Get("/{id}", cards.get)
 				r.Patch("/{id}", cards.update)
 				r.Delete("/{id}", cards.delete)
 				r.Patch("/{id}/default", cards.setDefault)
+				r.Post("/{id}/link", cards.link)
 			})
 
 			r.Get("/history", subs.monthHistory)
