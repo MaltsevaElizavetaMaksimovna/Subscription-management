@@ -122,7 +122,7 @@ func run() error {
 	svc := usecase.NewService(usecase.Deps{
 		Tx: txm, Users: userrepo.NewUserRepository(txm), Sessions: sessions,
 		OnRegistered: generator.Provision,
-		Hasher: hasher, Tokens: tokens, Revoked: revoked, Limiter: limiter, Clock: clk, Log: log,
+		Hasher:       hasher, Tokens: tokens, Revoked: revoked, Limiter: limiter, Clock: clk, Log: log,
 		Config: usecase.Config{
 			AccessTTL: cfg.Auth.AccessTTL, RefreshTTL: cfg.Auth.RefreshTTL, RefreshAbsTTL: cfg.Auth.RefreshAbsTTL,
 			ReuseGrace: cfg.Auth.RefreshReuseGrace, MaxSessions: cfg.Auth.MaxSessions,
@@ -152,8 +152,8 @@ func run() error {
 			Amounts: amounts, Merchants: merchants, Cards: cards, Clock: clk},
 		Detection: detection,
 		Generator: generator,
-		Authn:   &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},
-		Limiter: limiter, Log: log, TrustedProxies: trusted,
+		Authn:     &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},
+		Limiter:   limiter, Log: log, TrustedProxies: trusted,
 		Limits: httpapi.DefaultRateLimits(), RefreshCookie: cfg.Auth.RefreshCookie,
 	})
 
