@@ -16,3 +16,7 @@ build/
 .externalNativeBuild
 .cxx
 local.properties
+.env
+*.key
+*.pub
+*.keystore
