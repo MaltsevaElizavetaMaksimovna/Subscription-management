@@ -1,3 +1,4 @@
+// Package repository (detection) - PostgreSQL-реализация detection/domain.RunRepository.
 package repository
 
 import (

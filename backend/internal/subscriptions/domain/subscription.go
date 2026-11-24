@@ -201,6 +201,8 @@ type SubscriptionRepository interface {
 	// Состояние меняется только этим методом: SubscriptionUpdate его не содержит.
 	UpdateState(ctx context.Context, userID, id uuid.UUID, from, to State, previous *State) error
 	Delete(ctx context.Context, userID, id uuid.UUID) error
+	// ListActiveWithDevices возвращает подтверждённые подписки пользователей, у которых есть активные FCM-токены.
+	ListActiveWithDevices(ctx context.Context) ([]Subscription, error)
 }
 
 // AmountHistoryRepository — порт хранилища истории сумм.

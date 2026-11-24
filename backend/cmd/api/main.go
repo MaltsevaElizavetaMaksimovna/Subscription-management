@@ -23,6 +23,8 @@ import (
 	datagenerator "subscriptions_analyze/internal/core/data_generator"
 	detrepo "subscriptions_analyze/internal/detection/repository"
 	detuse "subscriptions_analyze/internal/detection/usecase"
+	notifrepo "subscriptions_analyze/internal/notifications/repository"
+	notifuse "subscriptions_analyze/internal/notifications/usecase"
 	"subscriptions_analyze/internal/platform/clock"
 	"subscriptions_analyze/internal/platform/config"
 	"subscriptions_analyze/internal/platform/database"
@@ -37,6 +39,7 @@ import (
 
 const (
 	cleanupInterval = 15 * time.Minute // интервал фоновой очистки refresh_sessions
+	dailyJobTick    = 15 * time.Minute // как часто проверять, пора ли запускать ежедневную push-рассылку
 	hashQueueWait   = 3 * time.Second  // сколько запрос ждёт слот хеширования
 )
 
@@ -132,10 +135,22 @@ func run() error {
 	subs := subrepo.NewSubscriptionRepository(txm)
 	amounts := subrepo.NewAmountHistoryRepository(txm)
 
+	// push-уведомления: настройки, токены устройств, журнал доставки и отправка через FCM
+	deviceTokens := notifrepo.NewDeviceTokenRepository(txm)
+	pushSettings := notifrepo.NewSettingsRepository(txm)
+	deliveries := notifrepo.NewDeliveryRepository(txm)
+	sender, err := newPushSender(cfg, log)
+	if err != nil {
+		return fmt.Errorf("push: %w", err)
+	}
+	dispatcher := &notifuse.Dispatcher{
+		Deliveries: deliveries, Tokens: deviceTokens, Settings: pushSettings, Sender: sender, Clock: clk, Log: log,
+	}
+
 	// поиск подписок: очередь и воркеры живут в этом процессе
 	detection := detuse.NewService(detuse.Deps{
 		Tx: txm, Runs: detrepo.NewRunRepository(txm), Transactions: transactions, Cards: cards,
-		Merchants: merchants, Subs: subs, Amounts: amounts, Clock: clk, Log: log,
+		Merchants: merchants, Subs: subs, Amounts: amounts, Notifier: dispatcher, Clock: clk, Log: log,
 	})
 	// запуски, оставшиеся активными после прошлого процесса, больше никто не доведёт до конца
 	if n, err := detection.RecoverStale(ctx); err != nil {
@@ -150,10 +165,11 @@ func run() error {
 		Transactions: &txuse.Service{Tx: txm, Transactions: transactions, Merchants: merchants, Cards: cards, Clock: clk},
 		Subscriptions: &subuse.Service{Tx: txm, Subs: subs,
 			Amounts: amounts, Merchants: merchants, Cards: cards, Clock: clk},
-		Detection: detection,
-		Generator: generator,
-		Authn:     &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},
-		Limiter:   limiter, Log: log, TrustedProxies: trusted,
+		Detection:     detection,
+		Notifications: &notifuse.Service{Tx: txm, Tokens: deviceTokens, Settings: pushSettings},
+		Generator:     generator,
+		Authn:         &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},
+		Limiter:       limiter, Log: log, TrustedProxies: trusted,
 		Limits: httpapi.DefaultRateLimits(), RefreshCookie: cfg.Auth.RefreshCookie,
 	})
 
@@ -164,6 +180,12 @@ func run() error {
 	// фоновые воркеры поиска подписок; останавливаются вместе с ctx
 	detectionDone := make(chan struct{})
 	go func() { detection.Run(ctx); close(detectionDone) }()
+
+	// ежедневная рассылка: скорое и пропущенное списание, окончание пробного периода
+	daily := &notifuse.DailyJob{
+		Source: subs, Dispatcher: dispatcher, Deliveries: deliveries, Clock: clk, Log: log, Hour: cfg.Push.DailyHourUTC,
+	}
+	go daily.Run(ctx, dailyJobTick)
 
 	srv := &http.Server{
 		Addr: cfg.Server.Addr(), Handler: handler,
