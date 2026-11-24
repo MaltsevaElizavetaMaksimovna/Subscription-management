@@ -1,0 +1,71 @@
+name: Backend CD
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-cd.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: backend-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to VPS via SCP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      # 1. Передаём файлы backend (включая Dockerfile, go.mod и т.д.) на VPS
+      - name: Copy backend files to VPS
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # source указывается относительно корня репозитория.
+          # Передаём всё содержимое папки backend в целевую директорию.
+          source: "backend/"
+          target: ${{ secrets.VPS_APP_PATH }}
+          # strip_components: 1 удаляет первый уровень пути (т.е. "backend/"),
+          # чтобы файлы оказались прямо в VPS_APP_PATH, а не в VPS_APP_PATH/backend/
+          strip_components: 1
+          # overwrite: true гарантирует, что старые файлы будут перезаписаны
+          overwrite: true
+
+      # 2. Выполняем команды развертывания на VPS
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          VPS_APP_PATH: ${{ secrets.VPS_APP_PATH }}
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            cd "$VPS_APP_PATH"
+            
+            # 1. Создаём .env из секрета
+            echo "Writing .env file..."
+            cat > .env << 'EOF'
+            ${{ secrets.ENV_FILE }}
+            EOF
+            chmod 600 .env
+            
+            # 2. Пересобираем и запускаем контейнер
+            echo "Rebuilding and starting container..."
+            # Обратите внимание: docker-compose.yml также должен быть в VPS_APP_PATH.
+            docker-compose down
+            docker-compose up -d --build
+            
+            # 3. Проверка статуса
+            docker-compose ps
