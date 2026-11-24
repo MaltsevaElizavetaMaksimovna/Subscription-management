@@ -50,22 +50,29 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          envs: VPS_APP_PATH,ENV_FILE_CONTENT
           script: |
             set -e
+
+            echo "Deployment directory: $VPS_APP_PATH"
+
             cd "$VPS_APP_PATH"
-            
-            # 1. Создаём .env из секрета
-            echo "Writing .env file..."
-            cat > .env << 'EOF'
-            ${{ secrets.ENV_FILE }}
-            EOF
+
+            echo "Current directory:"
+            pwd
+
+            echo "Files:"
+            ls -la
+
+            echo "Writing .env..."
+            printf '%s\n' "$ENV_FILE_CONTENT" > .env
             chmod 600 .env
-            
-            # 2. Пересобираем и запускаем контейнер
-            echo "Rebuilding and starting container..."
-            # Обратите внимание: docker-compose.yml также должен быть в VPS_APP_PATH.
-            docker-compose down
-            docker-compose up -d --build
-            
-            # 3. Проверка статуса
+
+            echo "Validating Docker Compose..."
+            docker-compose config
+
+            echo "Rebuilding containers..."
+            docker-compose up -d --build --remove-orphans
+
+            echo "Container status:"
             docker-compose ps
