@@ -13,6 +13,7 @@ import (
 	carduse "subscriptions_analyze/internal/cards/usecase"
 	datagenerator "subscriptions_analyze/internal/core/data_generator"
 	detuse "subscriptions_analyze/internal/detection/usecase"
+	notifuse "subscriptions_analyze/internal/notifications/usecase"
 	subdomain "subscriptions_analyze/internal/subscriptions/domain"
 	subuse "subscriptions_analyze/internal/subscriptions/usecase"
 	txuse "subscriptions_analyze/internal/transactions/usecase"
@@ -50,6 +51,7 @@ type Deps struct {
 	Subscriptions  *subuse.Service
 	Generator      *datagenerator.Service
 	Detection      *detuse.Service
+	Notifications  *notifuse.Service
 	Authn          *Authenticator
 	Limiter        domain.RateLimiter
 	Log            *slog.Logger
@@ -66,6 +68,7 @@ func NewRouter(d Deps) http.Handler {
 	subs := &subscriptionHandlers{svc: d.Subscriptions, log: d.Log}
 	syn := &syntheticHandlers{svc: d.Generator, log: d.Log}
 	det := &detectionHandlers{svc: d.Detection, log: d.Log}
+	notif := &notificationHandlers{svc: d.Notifications, log: d.Log}
 	userRL := UserRateLimit(d.Limiter, d.Log, "synthetic", d.Limits.Synthetic.Max, d.Limits.Synthetic.Window)
 	rl := func(name string, l Limit) func(http.Handler) http.Handler {
 		return RateLimit(d.Limiter, d.Log, name, l.Max, l.Window)
@@ -139,6 +142,18 @@ func NewRouter(d Deps) http.Handler {
 				r.Post("/{id}/state", subs.state)
 				r.Get("/{id}/history", subs.history)
 				r.Get("/{id}/transactions", subs.transactions)
+			})
+
+			// Push-уведомления: токены устройств и настройки
+			r.Route("/devices", func(r chi.Router) {
+				r.Use(NoStore)
+				r.Put("/push-token", notif.putToken)
+				r.Delete("/push-token", notif.deleteToken)
+			})
+			r.Route("/notifications", func(r chi.Router) {
+				r.Use(NoStore)
+				r.Get("/settings", notif.getSettings)
+				r.Put("/settings", notif.putSettings)
 			})
 
 			r.Route("/detection", func(r chi.Router) {

@@ -20,6 +20,7 @@ import (
 	authdomain "subscriptions_analyze/internal/auth/domain"
 	carddomain "subscriptions_analyze/internal/cards/domain"
 	"subscriptions_analyze/internal/detection/domain"
+	notifdomain "subscriptions_analyze/internal/notifications/domain"
 	"subscriptions_analyze/internal/platform/clock"
 	"subscriptions_analyze/internal/subscriptions/detector"
 	subdomain "subscriptions_analyze/internal/subscriptions/domain"
@@ -55,6 +56,12 @@ func DefaultConfig() Config {
 	return Config{MinInterval: time.Minute, Workers: 2, QueueSize: 64, JobTimeout: 2 * time.Minute}
 }
 
+// Notifier отправляет push-уведомления (реализует notifications/usecase.Dispatcher). Вызывается после
+// фиксации результата поиска; его ошибки не влияют на статус запуска.
+type Notifier interface {
+	Notify(ctx context.Context, ev notifdomain.Event) error
+}
+
 // Deps - зависимости сервиса.
 type Deps struct {
 	Tx           TxRunner
@@ -64,9 +71,11 @@ type Deps struct {
 	Merchants    txdomain.MerchantRepository
 	Subs         subdomain.SubscriptionRepository
 	Amounts      subdomain.AmountHistoryRepository
-	Clock        clock.Clock
-	Log          *slog.Logger
-	Config       Config
+	// Notifier - необязательная отправка push о находках и росте цены (после завершения поиска). nil - не отправлять.
+	Notifier Notifier
+	Clock    clock.Clock
+	Log      *slog.Logger
+	Config   Config
 }
 
 // Service - сценарии поиска подписок.
@@ -222,7 +231,7 @@ func (s *Service) execute(parent context.Context, id uuid.UUID) {
 		}
 		return
 	}
-	found, err := s.process(ctx, run)
+	found, events, err := s.process(ctx, run)
 	if err != nil {
 		s.Log.Error("detection run failed", "run_id", id, "user_id", run.UserID, "error", err)
 		switch {
@@ -236,6 +245,7 @@ func (s *Service) execute(parent context.Context, id uuid.UUID) {
 		return
 	}
 	s.Log.Info("detection run done", "run_id", id, "user_id", run.UserID, "found", found)
+	s.notify(ctx, events)
 }
 
 // failRun фиксирует ошибку отдельным контекстом: основной мог быть отменён.
@@ -253,12 +263,32 @@ func (s *Service) Process(ctx context.Context, id uuid.UUID) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return s.process(ctx, run)
+	found, events, err := s.process(ctx, run)
+	if err == nil {
+		s.notify(ctx, events)
+	}
+	return found, err
+}
+
+// notify отправляет push после коммита. Контекст отвязан от отмены (остановка сервера не должна обрывать
+// отправку на полуслове), но ограничен по времени; ошибки только логируются.
+func (s *Service) notify(ctx context.Context, events []notifdomain.Event) {
+	if s.Notifier == nil || len(events) == 0 {
+		return
+	}
+	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer cancel()
+	for _, ev := range events {
+		if err := s.Notifier.Notify(nctx, ev); err != nil {
+			s.Log.Error("detection: push failed", "type", ev.Type, "user_id", ev.UserID, "error", err)
+		}
+	}
 }
 
 // process читает операции, ищет подписки, сохраняет результат и закрывает запуск - всё в одной транзакции.
-func (s *Service) process(ctx context.Context, run *domain.Run) (int, error) {
+func (s *Service) process(ctx context.Context, run *domain.Run) (int, []notifdomain.Event, error) {
 	found := 0
+	var events []notifdomain.Event
 	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
 		cards, err := s.Cards.ListByUser(ctx, run.UserID, true)
 		if err != nil {
@@ -285,12 +315,15 @@ func (s *Service) process(ctx context.Context, run *domain.Run) (int, error) {
 		if run.CardID != nil {
 			cands = onlyWithCard(cands, *run.CardID)
 		}
-		if found, err = s.save(ctx, run.UserID, cands, eligible); err != nil {
+		if found, events, err = s.save(ctx, run, cands, eligible); err != nil {
 			return err
 		}
 		return s.Runs.Finish(ctx, run.ID, found, s.Clock.Now().UTC())
 	})
-	return found, err
+	if err != nil {
+		return found, nil, err
+	}
+	return found, events, nil
 }
 
 // onlyWithCard оставляет кандидатов, у которых есть списание с карты cardID. Детектор при этом
@@ -315,12 +348,16 @@ func onlyWithCard(cands []detector.Candidate, cardID uuid.UUID) []detector.Candi
 //   - Найденная подписка обновляется (сумма, даты, confidence, карта); state, previous_state, title и
 //     is_manual не меняются, rejected не возвращается. Ручные подписки не затрагиваются совсем.
 //   - Тестовые списания пробного периода в историю сумм не пишутся: они искажают расходы и разброс сумм.
-func (s *Service) save(ctx context.Context, userID uuid.UUID, cands []detector.Candidate, cards map[uuid.UUID]carddomain.Card) (int, error) {
+func (s *Service) save(ctx context.Context, run *domain.Run, cands []detector.Candidate, cards map[uuid.UUID]carddomain.Card) (int, []notifdomain.Event, error) {
+	userID := run.UserID
 	found := 0
+	var newSubs []subdomain.Subscription
+	var events []notifdomain.Event
+	day := s.today()
 	for _, c := range cands {
 		existing, err := s.findExisting(ctx, userID, c)
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		if existing != nil && existing.IsManual {
 			continue
@@ -346,15 +383,20 @@ func (s *Service) save(ctx context.Context, userID uuid.UUID, cands []detector.C
 		} else {
 			m, err := s.Merchants.GetOrCreateByName(ctx, c.MerchantName)
 			if err != nil {
-				return 0, fmt.Errorf("merchant %q: %w", c.MerchantName, err)
+				return 0, nil, fmt.Errorf("merchant %q: %w", c.MerchantName, err)
 			}
 			sub.MerchantID = m.ID
 		}
 		if err := s.Subs.Upsert(ctx, sub); err != nil {
-			return 0, fmt.Errorf("upsert subscription %q: %w", c.MerchantName, err)
+			return 0, nil, fmt.Errorf("upsert subscription %q: %w", c.MerchantName, err)
 		}
 		if existing == nil && !sub.IsManual && sub.State == subdomain.StatePending {
 			found++
+			sub.MerchantName = c.MerchantName
+			newSubs = append(newSubs, *sub)
+		}
+		if ev, ok := priceIncrease(existing, sub, c, day); ok {
+			events = append(events, ev)
 		}
 
 		for _, ch := range c.Charges {
@@ -367,11 +409,35 @@ func (s *Service) save(ctx context.Context, userID uuid.UUID, cands []detector.C
 				Amount: ch.Amount, Currency: ch.Currency, ChargedAt: ch.Date, Source: subdomain.SourceDetected,
 			}
 			if err := s.Amounts.Upsert(ctx, h); err != nil {
-				return 0, fmt.Errorf("history %q: %w", c.MerchantName, err)
+				return 0, nil, fmt.Errorf("history %q: %w", c.MerchantName, err)
 			}
 		}
 	}
-	return found, nil
+	if ev, ok := notifdomain.NewFindingEvent(userID, run.ID, newSubs, day); ok {
+		events = append(events, ev)
+	}
+	return found, events, nil
+}
+
+// priceIncrease - событие роста цены: только у подтверждённой подписки, когда детектор увидел ступень роста
+// (PreviousAmount) и новая цена заметно (на 1% и больше) выше сохранённой. Условие по детектору защищает от
+// ложных уведомлений из-за дрейфа «типичной суммы» между запусками; следующий запуск с той же ценой события
+// не даст: сохранённая сумма уже равна новой.
+func priceIncrease(existing, updated *subdomain.Subscription, c detector.Candidate, day time.Time) (notifdomain.Event, bool) {
+	if existing == nil || existing.State != subdomain.StateActive || c.PreviousAmount == nil ||
+		existing.Currency != updated.Currency {
+		return notifdomain.Event{}, false
+	}
+	old := existing.TypicalAmount
+	if old.Sign() <= 0 || updated.TypicalAmount.LessThan(old.Mul(decimal.RequireFromString("1.01"))) {
+		return notifdomain.Event{}, false
+	}
+	named := *updated
+	named.ID, named.Title, named.MerchantName = existing.ID, existing.Title, existing.MerchantName
+	if named.MerchantName == "" { // существующая подписка прочитана без JOIN с получателем
+		named.MerchantName = c.MerchantName
+	}
+	return notifdomain.PriceIncreaseEvent(named, old, day), true
 }
 
 // findExisting ищет подписку пользователя по нормализованным названиям кандидата (в стабильном порядке).
