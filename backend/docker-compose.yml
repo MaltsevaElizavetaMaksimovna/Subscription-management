@@ -16,18 +16,28 @@ services:
     #   - "5432:5432"
 
   api:
-    build: .
-    image: subscriptions-backend:latest
-    env_file: .env
-    depends_on:
-      postgres:
-        condition: service_healthy
-    ports:
-      - "8080:8080"
+      build: .
+      image: subscriptions-backend:latest
+      env_file: .env
+      depends_on:
+        postgres:
+          condition: service_healthy
+      # Удалите ports, замените на expose
+      expose:
+        - "8080"
+      restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
     restart: unless-stopped
-    # Если приложение читает FCM_CREDENTIALS_FILE, нужно смонтировать файл:
-    # volumes:
-    #   - ./secrets/firebase-sa.json:/run/secrets/firebase-sa.json:ro
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      - api
 
 volumes:
   pg_data:
