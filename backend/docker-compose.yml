@@ -11,7 +11,6 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME}"]
       interval: 5s
       retries: 10
-    # Порты наружу не публикуем — база доступна только внутри docker-сети
     # ports:
     #   - "5432:5432"
 
@@ -22,7 +21,6 @@ services:
       depends_on:
         postgres:
           condition: service_healthy
-      # Удалите ports, замените на expose
       expose:
         - "8080"
       restart: unless-stopped
@@ -36,6 +34,7 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./certbot-webroot:/usr/share/nginx/html
     depends_on:
       - api
 
