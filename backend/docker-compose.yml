@@ -2,16 +2,32 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME}"]
       interval: 5s
       retries: 10
+    # Порты наружу не публикуем — база доступна только внутри docker-сети
+    # ports:
+    #   - "5432:5432"
+
+  api:
+    build: .
+    image: subscriptions-backend:latest
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    # Если приложение читает FCM_CREDENTIALS_FILE, нужно смонтировать файл:
+    # volumes:
+    #   - ./secrets/firebase-sa.json:/run/secrets/firebase-sa.json:ro
 
 volumes:
   pg_data:
