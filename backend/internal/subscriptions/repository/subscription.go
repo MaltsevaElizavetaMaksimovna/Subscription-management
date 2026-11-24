@@ -263,3 +263,24 @@ func (r *subscriptionRepo) Delete(ctx context.Context, userID, id uuid.UUID) err
 	}
 	return nil
 }
+
+func (r *subscriptionRepo) ListActiveWithDevices(ctx context.Context) ([]domain.Subscription, error) {
+	rows, err := r.db.DB(ctx).Query(ctx, subSelect+`
+		WHERE s.state = 'active'
+		  AND EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = s.user_id AND d.is_active)
+		ORDER BY s.user_id, s.next_expected_date, s.id`)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+
+	var out []domain.Subscription
+	for rows.Next() {
+		s, err := scanSubscription(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *s)
+	}
+	return out, rows.Err()
+}
