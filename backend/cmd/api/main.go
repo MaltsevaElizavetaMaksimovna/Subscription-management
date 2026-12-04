@@ -21,6 +21,10 @@ import (
 	cardrepo "subscriptions_analyze/internal/cards/repository"
 	carduse "subscriptions_analyze/internal/cards/usecase"
 	datagenerator "subscriptions_analyze/internal/core/data_generator"
+	detrepo "subscriptions_analyze/internal/detection/repository"
+	detuse "subscriptions_analyze/internal/detection/usecase"
+	notifrepo "subscriptions_analyze/internal/notifications/repository"
+	notifuse "subscriptions_analyze/internal/notifications/usecase"
 	"subscriptions_analyze/internal/platform/clock"
 	"subscriptions_analyze/internal/platform/config"
 	"subscriptions_analyze/internal/platform/database"
@@ -35,6 +39,7 @@ import (
 
 const (
 	cleanupInterval = 15 * time.Minute // интервал фоновой очистки refresh_sessions
+	dailyJobTick    = 15 * time.Minute // как часто проверять, пора ли запускать ежедневную push-рассылку
 	hashQueueWait   = 3 * time.Second  // сколько запрос ждёт слот хеширования
 )
 
@@ -110,35 +115,77 @@ func run() error {
 	limiter := memory.NewLimiter(clk)
 	sessions := authrepo.NewSessionRepository(txm)
 
+	cards := cardrepo.NewCardRepository(txm)
+	merchants := txrepo.NewMerchantRepository(txm)
+	transactions := txrepo.NewTransactionRepository(txm)
+
+	// синтетические данные: при регистрации выдаём пользователю карты для привязки (см. Deps.OnRegistered)
+	generator := &datagenerator.Service{Tx: txm, Cards: cards, Merchants: merchants, Transactions: transactions, Clock: clk}
+
 	svc := usecase.NewService(usecase.Deps{
 		Tx: txm, Users: userrepo.NewUserRepository(txm), Sessions: sessions,
-		Hasher: hasher, Tokens: tokens, Revoked: revoked, Limiter: limiter, Clock: clk, Log: log,
+		OnRegistered: generator.Provision,
+		Hasher:       hasher, Tokens: tokens, Revoked: revoked, Limiter: limiter, Clock: clk, Log: log,
 		Config: usecase.Config{
 			AccessTTL: cfg.Auth.AccessTTL, RefreshTTL: cfg.Auth.RefreshTTL, RefreshAbsTTL: cfg.Auth.RefreshAbsTTL,
 			ReuseGrace: cfg.Auth.RefreshReuseGrace, MaxSessions: cfg.Auth.MaxSessions,
 		},
 	})
 
-	cards := cardrepo.NewCardRepository(txm)
-	merchants := txrepo.NewMerchantRepository(txm)
-	transactions := txrepo.NewTransactionRepository(txm)
+	subs := subrepo.NewSubscriptionRepository(txm)
+	amounts := subrepo.NewAmountHistoryRepository(txm)
+
+	// push-уведомления: настройки, токены устройств, журнал доставки и отправка через FCM
+	deviceTokens := notifrepo.NewDeviceTokenRepository(txm)
+	pushSettings := notifrepo.NewSettingsRepository(txm)
+	deliveries := notifrepo.NewDeliveryRepository(txm)
+	sender, err := newPushSender(cfg, log)
+	if err != nil {
+		return fmt.Errorf("push: %w", err)
+	}
+	dispatcher := &notifuse.Dispatcher{
+		Deliveries: deliveries, Tokens: deviceTokens, Settings: pushSettings, Sender: sender, Clock: clk, Log: log,
+	}
+
+	// поиск подписок: очередь и воркеры живут в этом процессе
+	detection := detuse.NewService(detuse.Deps{
+		Tx: txm, Runs: detrepo.NewRunRepository(txm), Transactions: transactions, Cards: cards,
+		Merchants: merchants, Subs: subs, Amounts: amounts, Notifier: dispatcher, Clock: clk, Log: log,
+	})
+	// запуски, оставшиеся активными после прошлого процесса, больше никто не доведёт до конца
+	if n, err := detection.RecoverStale(ctx); err != nil {
+		return fmt.Errorf("reset stale detection runs: %w", err)
+	} else if n > 0 {
+		log.Warn("stale detection runs marked as failed", "count", n)
+	}
 
 	handler := httpapi.NewRouter(httpapi.Deps{
 		Auth:         svc,
-		Cards:        &carduse.Service{Tx: txm, Cards: cards},
+		Cards:        &carduse.Service{Tx: txm, Cards: cards, Detection: detection, Log: log},
 		Transactions: &txuse.Service{Tx: txm, Transactions: transactions, Merchants: merchants, Cards: cards, Clock: clk},
-		Subscriptions: &subuse.Service{Tx: txm, Subs: subrepo.NewSubscriptionRepository(txm),
-			Amounts: subrepo.NewAmountHistoryRepository(txm), Merchants: merchants, Cards: cards, Clock: clk},
-		Generator: &datagenerator.Service{Tx: txm, Cards: cards, Merchants: merchants,
-			Transactions: transactions, Clock: clk},
-		Authn:   &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},
-		Limiter: limiter, Log: log, TrustedProxies: trusted,
+		Subscriptions: &subuse.Service{Tx: txm, Subs: subs,
+			Amounts: amounts, Merchants: merchants, Cards: cards, Clock: clk},
+		Detection:     detection,
+		Notifications: &notifuse.Service{Tx: txm, Tokens: deviceTokens, Settings: pushSettings},
+		Generator:     generator,
+		Authn:         &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},
+		Limiter:       limiter, Log: log, TrustedProxies: trusted,
 		Limits: httpapi.DefaultRateLimits(), RefreshCookie: cfg.Auth.RefreshCookie,
 	})
 
 	// фоновая очистка refresh_sessions
 	cleaner := &usecase.Cleaner{Tx: txm, Sessions: sessions, Clock: clk, Log: log}
 	go cleaner.Run(ctx, cleanupInterval)
+
+	// фоновые воркеры поиска подписок; останавливаются вместе с ctx
+	detectionDone := make(chan struct{})
+	go func() { detection.Run(ctx); close(detectionDone) }()
+
+	// ежедневная рассылка: скорое и пропущенное списание, окончание пробного периода
+	daily := &notifuse.DailyJob{
+		Source: subs, Dispatcher: dispatcher, Deliveries: deliveries, Clock: clk, Log: log, Hour: cfg.Push.DailyHourUTC,
+	}
+	go daily.Run(ctx, dailyJobTick)
 
 	srv := &http.Server{
 		Addr: cfg.Server.Addr(), Handler: handler,
@@ -161,5 +208,10 @@ func run() error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	err = srv.Shutdown(shutdownCtx)
+	select { // дать воркеру записать «прерван» в запуск, который был в работе
+	case <-detectionDone:
+	case <-shutdownCtx.Done():
+	}
+	return err
 }

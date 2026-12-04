@@ -3,6 +3,7 @@ package usecase
 
 import (
 	"context"
+	"log/slog"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"subscriptions_analyze/internal/cards/domain"
+	detdomain "subscriptions_analyze/internal/detection/domain"
 	"subscriptions_analyze/internal/platform/validation"
 )
 
@@ -31,9 +33,17 @@ type TxRunner interface {
 	WithTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
+// DetectionStarter запускает поиск подписок после привязки карты (реализует detection/usecase.Service).
+type DetectionStarter interface {
+	StartForCard(ctx context.Context, userID, cardID uuid.UUID) (*detdomain.Run, error)
+}
+
 type Service struct {
 	Tx    TxRunner
 	Cards domain.CardRepository
+	// Detection - необязательный запуск поиска при привязке; nil - карта привязывается без запуска.
+	Detection DetectionStarter
+	Log       *slog.Logger
 }
 
 // CreateInput — ручное добавление карты. CardNumber — ТОЛЬКО последние 4 цифры:
@@ -134,9 +144,9 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in CreateInput) 
 	return out, err
 }
 
-// List — карты пользователя; includeInactive=false скрывает деактивированные.
+// List — привязанные карты пользователя; includeInactive=false скрывает деактивированные.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, includeInactive bool) ([]domain.Card, error) {
-	list, err := s.Cards.ListByUser(ctx, userID, !includeInactive)
+	list, err := s.Cards.ListLinked(ctx, userID, !includeInactive)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +190,84 @@ func (s *Service) SetDefault(ctx context.Context, userID, id uuid.UUID) (*domain
 	return s.Cards.GetByID(ctx, userID, id)
 }
 
-// Delete деактивирует карту (soft delete): история операций сохраняется.
-func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
-	return s.Cards.SoftDelete(ctx, userID, id)
+// Available — карты, которые можно привязать (is_linked = false).
+func (s *Service) Available(ctx context.Context, userID uuid.UUID) ([]domain.Card, error) {
+	list, err := s.Cards.ListAvailable(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if list == nil {
+		list = []domain.Card{}
+	}
+	return list, nil
+}
+
+// LinkResult - итог привязки: карта и запуск поиска подписок (nil, если запустить не удалось).
+type LinkResult struct {
+	Card      *domain.Card
+	Detection *detdomain.Run
+}
+
+// Link привязывает доступную карту и запускает по ней поиск подписок. Если у пользователя нет карты по
+// умолчанию, привязанная становится ею. Ошибка запуска поиска не отменяет привязку (она уже зафиксирована):
+// она логируется, а клиент может запустить поиск через POST /detection/run.
+func (s *Service) Link(ctx context.Context, userID, id uuid.UUID) (*LinkResult, error) {
+	var card *domain.Card
+	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
+		c, err := s.Cards.Link(ctx, userID, id)
+		if err != nil {
+			return err
+		}
+		linked, err := s.Cards.ListLinked(ctx, userID, true)
+		if err != nil {
+			return err
+		}
+		hasDefault := false
+		for _, l := range linked {
+			if l.IsDefault {
+				hasDefault = true
+			}
+		}
+		if !hasDefault {
+			if err := s.Cards.SetDefault(ctx, userID, c.ID); err != nil {
+				return err
+			}
+			c.IsDefault = true
+		}
+		card = c
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	res := &LinkResult{Card: card}
+	if s.Detection != nil { // после коммита: воркер должен видеть привязанную карту
+		run, err := s.Detection.StartForCard(ctx, userID, card.ID)
+		if err != nil {
+			s.log().Error("start detection after card link", "user_id", userID, "card_id", card.ID, "error", err)
+		} else {
+			res.Detection = run
+		}
+	}
+	return res, nil
+}
+
+func (s *Service) log() *slog.Logger {
+	if s.Log != nil {
+		return s.Log
+	}
+	return slog.Default()
+}
+
+// Delete деактивирует и отвязывает карту и удаляет все подписки этой карты вместе с их историей сумм.
+// Операции карты сохраняются. Возвращает число удалённых подписок.
+func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) (int64, error) {
+	var n int64
+	err := s.Tx.WithTx(ctx, func(ctx context.Context) error {
+		var err error
+		n, err = s.Cards.DeactivateAndUnlink(ctx, userID, id)
+		return err
+	})
+	return n, err
 }

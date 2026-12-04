@@ -2,6 +2,9 @@
 
 package com.example.mobile.subscriptions.data.remote.dto
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class UserDto(
     val id: String,
     val email: String,
@@ -11,7 +14,7 @@ data class UserDto(
     val created_at: String
 )
 
-/** Ответ POST /auth/register, /auth/login, /auth/refresh. Время жизни — в секундах. */
+@Serializable
 data class TokensDto(
     val access_token: String,
     val token_type: String,
@@ -21,7 +24,7 @@ data class TokensDto(
     val user: UserDto
 )
 
-/** Элемент GET /auth/sessions. */
+@Serializable
 data class SessionDto(
     val id: String,
     val created_at: String,
@@ -31,33 +34,31 @@ data class SessionDto(
     val current: Boolean
 )
 
-/** POST /auth/register: email до 254 (сервер приводит к нижнему регистру), password 8–128, display_name до 100. */
+@Serializable
 data class RegisterRequest(
     val email: String,
     val password: String,
     val display_name: String? = null
 )
 
+@Serializable
 data class LoginRequest(
     val email: String,
     val password: String
 )
 
-/** POST /auth/refresh: для мобильного клиента тело слать всегда. Параллельные refresh с одним токеном запрещены. */
+@Serializable
 data class RefreshRequest(
     val refresh_token: String
 )
 
-/** POST /auth/password/change. Ответ 204. Неверный текущий пароль: 400, details.current_password. */
+@Serializable
 data class ChangePasswordRequest(
     val current_password: String,
     val new_password: String
 )
 
-/**
- * PATCH /users/me. Здесь null нужно отправлять явно: пустая строка или null удаляют имя
- * (у запросов подписок наоборот, null не отправляется).
- */
+@Serializable
 data class UpdateProfileRequest(
     val display_name: String?
 )

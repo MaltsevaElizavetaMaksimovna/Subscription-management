@@ -1,6 +1,7 @@
 package com.example.mobile.subscriptions
 
 import android.app.Application
+import com.example.mobile.subscriptions.di.networkModule
 import com.example.mobile.subscriptions.di.viewModelModule
 import com.example.mobile.subscriptions.domain.repository.NotificationRepository
 import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
@@ -27,8 +28,7 @@ class App : Application() {
 
         startKoin {
             androidContext(this@App)
-            modules(listOf(viewModelModule))
-        }
+            modules(listOf(networkModule, viewModelModule))        }
 
         appScope.launch {
             sessionManager.state.collect { state ->

@@ -3,6 +3,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
@@ -54,10 +55,14 @@ func (r *cardRepo) GetByID(ctx context.Context, userID, id uuid.UUID) (*domain.C
 }
 
 func (r *cardRepo) ListByUser(ctx context.Context, userID uuid.UUID, onlyActive bool) ([]domain.Card, error) {
-	rows, err := r.db.DB(ctx).Query(ctx, `
+	return r.queryCards(ctx, `
 		SELECT `+cardCols+` FROM cards
 		WHERE user_id = $1 AND (NOT $2 OR is_active)
 		ORDER BY is_default DESC, created_at, id`, userID, onlyActive)
+}
+
+func (r *cardRepo) queryCards(ctx context.Context, sql string, args ...any) ([]domain.Card, error) {
+	rows, err := r.db.DB(ctx).Query(ctx, sql, args...)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -74,6 +79,58 @@ func (r *cardRepo) ListByUser(ctx context.Context, userID uuid.UUID, onlyActive 
 	return out, rows.Err()
 }
 
+func (r *cardRepo) ListLinked(ctx context.Context, userID uuid.UUID, onlyActive bool) ([]domain.Card, error) {
+	return r.queryCards(ctx, `
+		SELECT `+cardCols+` FROM cards
+		WHERE user_id = $1 AND is_linked AND (NOT $2 OR is_active)
+		ORDER BY is_default DESC, created_at, id`, userID, onlyActive)
+}
+
+func (r *cardRepo) ListAvailable(ctx context.Context, userID uuid.UUID) ([]domain.Card, error) {
+	return r.queryCards(ctx, `
+		SELECT `+cardCols+` FROM cards
+		WHERE user_id = $1 AND is_synthetic AND NOT is_linked
+		ORDER BY created_at, id`, userID)
+}
+
+func (r *cardRepo) Link(ctx context.Context, userID, id uuid.UUID) (*domain.Card, error) {
+	c, err := scanCard(r.db.DB(ctx).QueryRow(ctx, `
+		UPDATE cards SET is_linked = TRUE, is_active = TRUE, linked_at = now(), updated_at = now()
+		WHERE id = $1 AND user_id = $2 AND is_synthetic AND NOT is_linked
+		RETURNING `+cardCols, id, userID))
+	if !errors.Is(err, domain.ErrNotFound) {
+		return c, err
+	}
+	// ни одна строка не подошла: различаем «уже привязана» и «нет такой / недоступна»
+	cur, gerr := r.GetByID(ctx, userID, id)
+	if gerr != nil {
+		return nil, gerr
+	}
+	if cur.IsLinked {
+		return nil, domain.ErrConflict
+	}
+	return nil, domain.ErrNotFound
+}
+
+func (r *cardRepo) DeactivateAndUnlink(ctx context.Context, userID, id uuid.UUID) (int64, error) {
+	db := r.db.DB(ctx)
+	tag, err := db.Exec(ctx, `
+		UPDATE cards SET is_active = FALSE, is_default = FALSE, is_linked = FALSE, linked_at = NULL, updated_at = now()
+		WHERE id = $1 AND user_id = $2 AND is_linked`, id, userID)
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return 0, domain.ErrNotFound
+	}
+	// история сумм удаляется каскадом (ON DELETE CASCADE на subscription_amount_history)
+	tag, err = db.Exec(ctx, `DELETE FROM subscriptions WHERE user_id = $1 AND card_id = $2`, userID, id)
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	return tag.RowsAffected(), nil
+}
+
 func (r *cardRepo) Update(ctx context.Context, userID, id uuid.UUID, u domain.CardUpdate) error {
 	tag, err := r.db.DB(ctx).Exec(ctx, `
 		UPDATE cards SET
@@ -83,7 +140,7 @@ func (r *cardRepo) Update(ctx context.Context, userID, id uuid.UUID, u domain.Ca
 			-- деактивированная карта не может быть картой по умолчанию
 			is_default = CASE WHEN $5::boolean IS FALSE THEN FALSE ELSE is_default END,
 			updated_at = now()
-		WHERE id = $1 AND user_id = $2`,
+		WHERE id = $1 AND user_id = $2 AND is_linked`,
 		id, userID, u.CardName, u.CardType, u.IsActive)
 	if err != nil {
 		return mapErr(err)
@@ -99,7 +156,7 @@ func (r *cardRepo) SetDefault(ctx context.Context, userID, id uuid.UUID) error {
 	// Сначала убеждаемся, что карта существует, принадлежит пользователю и активна.
 	var ok bool
 	if err := db.QueryRow(ctx,
-		`SELECT is_active FROM cards WHERE id = $1 AND user_id = $2`, id, userID).Scan(&ok); err != nil {
+		`SELECT is_active AND is_linked FROM cards WHERE id = $1 AND user_id = $2`, id, userID).Scan(&ok); err != nil {
 		return mapErr(err)
 	}
 	if !ok {

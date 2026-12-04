@@ -4,6 +4,7 @@ import com.example.mobile.subscriptions.data.mock.MockAuthRepository
 import com.example.mobile.subscriptions.data.mock.MockCardRepository
 import com.example.mobile.subscriptions.data.mock.MockNotificationRepository
 import com.example.mobile.subscriptions.data.mock.MockSubscriptionRepository
+import com.example.mobile.subscriptions.data.repository.RemoteAuthRepository
 import com.example.mobile.subscriptions.data.session.DefaultSessionManager
 import com.example.mobile.subscriptions.data.session.SharedPrefsSessionStorage
 import com.example.mobile.subscriptions.domain.repository.AuthRepository
@@ -35,10 +36,10 @@ val viewModelModule = module {
     single<AppClock> { UtcClock }
 
     single<SessionStorage> { SharedPrefsSessionStorage(androidContext()) }
-    single<SessionManager> { DefaultSessionManager(storage = get()) }
+    single<SessionManager> { DefaultSessionManager(storage = get(), refresher = get()) }
 
     single<AuthRepository> {
-        MockAuthRepository(sessionManager = get(), simulateLatency = { delay(600) })
+        RemoteAuthRepository(authApi = get(), accountApi = get(), sessionManager = get())
     }
 
     single { MockSubscriptionRepository(clock = get()) }

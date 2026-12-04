@@ -20,6 +20,7 @@ type Config struct {
 	Database DatabaseConfig `yaml:"database"`
 	Logging  LoggingConfig  `yaml:"logging"`
 	Auth     AuthConfig     `yaml:"-"` // только переменные окружения
+	Push     PushConfig     `yaml:"-"` // только переменные окружения
 }
 
 type ServerConfig struct {
@@ -72,6 +73,45 @@ type AuthConfig struct {
 
 	// Доверенные прокси (CIDR), от которых принимаются X-Forwarded-For / X-Real-IP.
 	TrustedProxyCIDRs []string `yaml:"-" env:"TRUSTED_PROXY_CIDRS" env-separator:","`
+}
+
+// PushConfig - настройки push-уведомлений (FCM). Читаются только из переменных окружения: ключ сервисного
+// аккаунта - секрет. Без учётных данных сервер не отправляет push, а пишет их в лог (режим разработки).
+type PushConfig struct {
+	// Ключ сервисного аккаунта Firebase: путь к JSON-файлу или сам JSON (второе удобно для секретов в окружении).
+	FCMCredentialsFile string `yaml:"-" env:"FCM_CREDENTIALS_FILE"`
+	FCMCredentialsJSON string `yaml:"-" env:"FCM_CREDENTIALS_JSON"`
+	// Идентификатор проекта Firebase; пусто - берётся из project_id ключа.
+	FCMProjectID string `yaml:"-" env:"FCM_PROJECT_ID"`
+	// Час (UTC), начиная с которого запускается ежедневная рассылка (скорое/пропущенное списание, пробный период).
+	DailyHourUTC int `yaml:"-" env:"PUSH_DAILY_HOUR_UTC" env-default:"6"`
+}
+
+// Configured сообщает, заданы ли учётные данные FCM.
+func (p PushConfig) Configured() bool {
+	return p.FCMCredentialsJSON != "" || p.FCMCredentialsFile != ""
+}
+
+// Credentials возвращает JSON ключа сервисного аккаунта: FCM_CREDENTIALS_JSON имеет приоритет над файлом.
+func (p PushConfig) Credentials() ([]byte, error) {
+	if p.FCMCredentialsJSON != "" {
+		return []byte(p.FCMCredentialsJSON), nil
+	}
+	if p.FCMCredentialsFile == "" {
+		return nil, errors.New("FCM credentials are not configured")
+	}
+	b, err := os.ReadFile(p.FCMCredentialsFile)
+	if err != nil {
+		return nil, fmt.Errorf("read FCM_CREDENTIALS_FILE: %w", err)
+	}
+	return b, nil
+}
+
+func (p PushConfig) validate() []error {
+	if p.DailyHourUTC < 0 || p.DailyHourUTC > 23 {
+		return []error{fmt.Errorf("push: PUSH_DAILY_HOUR_UTC must be 0..23, got %d", p.DailyHourUTC)}
+	}
+	return nil
 }
 
 // LoadConfig читает конфиг. Если path пуст или файла нет — используются только
@@ -127,6 +167,7 @@ func (c *Config) Validate() error {
 		errs = append(errs, fmt.Errorf("logging.level invalid: %q", c.Logging.Level))
 	}
 	errs = append(errs, c.Auth.validateParams()...)
+	errs = append(errs, c.Push.validate()...)
 	return errors.Join(errs...)
 }
 
