@@ -7,6 +7,8 @@ import com.example.mobile.subscriptions.data.remote.NetworkFactory
 import com.example.mobile.subscriptions.data.remote.TokenAuthenticator
 import com.example.mobile.subscriptions.data.remote.api.AccountApi
 import com.example.mobile.subscriptions.data.remote.api.AuthApi
+import com.example.mobile.subscriptions.data.remote.api.CardApi
+import com.example.mobile.subscriptions.data.remote.api.SubscriptionApi
 import com.example.mobile.subscriptions.data.session.RemoteSessionRefresher
 import com.example.mobile.subscriptions.domain.session.SessionRefresher
 import okhttp3.OkHttpClient
@@ -14,6 +16,9 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
+// Два клиента нужны, чтобы обновление токена не шло через Authenticator и не могло зациклиться:
+//  - plain: без токена (вход, регистрация, refresh)
+//  - authorized: с токеном и автоматическим обновлением при TOKEN_EXPIRED
 private val PlainClient = named("plain")
 private val AuthorizedClient = named("authorized")
 
@@ -37,6 +42,14 @@ val networkModule = module {
 
     single<AccountApi> {
         NetworkFactory.retrofit(get<OkHttpClient>(AuthorizedClient)).create(AccountApi::class.java)
+    }
+
+    single<CardApi> {
+        NetworkFactory.retrofit(get<OkHttpClient>(AuthorizedClient)).create(CardApi::class.java)
+    }
+
+    single<SubscriptionApi> {
+        NetworkFactory.retrofit(get<OkHttpClient>(AuthorizedClient)).create(SubscriptionApi::class.java)
     }
 
     single<SessionRefresher> { RemoteSessionRefresher(authApi = get()) }

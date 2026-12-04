@@ -2,6 +2,9 @@
 
 package com.example.mobile.subscriptions.data.remote.dto
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class SubscriptionDto(
     val id: String,
     val user_id: String,
@@ -27,6 +30,7 @@ data class SubscriptionDto(
     val history: List<HistoryItemDto>? = null
 )
 
+@Serializable
 data class HistoryItemDto(
     val id: String,
     val subscription_id: String,
@@ -38,6 +42,7 @@ data class HistoryItemDto(
     val source: String
 )
 
+@Serializable
 data class CreateSubscriptionRequest(
     val merchant_name: String,
     val amount: Double,
@@ -55,6 +60,7 @@ data class CreateSubscriptionRequest(
     val state: String? = null
 )
 
+@Serializable
 data class UpdateSubscriptionRequest(
     val title: String? = null,
     val amount: Double? = null,

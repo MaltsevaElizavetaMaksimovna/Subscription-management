@@ -1,10 +1,10 @@
 package com.example.mobile.subscriptions.di
 
-import com.example.mobile.subscriptions.data.mock.MockAuthRepository
-import com.example.mobile.subscriptions.data.mock.MockCardRepository
 import com.example.mobile.subscriptions.data.mock.MockNotificationRepository
 import com.example.mobile.subscriptions.data.mock.MockSubscriptionRepository
 import com.example.mobile.subscriptions.data.repository.RemoteAuthRepository
+import com.example.mobile.subscriptions.data.repository.RemoteCardRepository
+import com.example.mobile.subscriptions.data.repository.RemoteSubscriptionRepository
 import com.example.mobile.subscriptions.data.session.DefaultSessionManager
 import com.example.mobile.subscriptions.data.session.SharedPrefsSessionStorage
 import com.example.mobile.subscriptions.domain.repository.AuthRepository
@@ -43,10 +43,8 @@ val viewModelModule = module {
     }
 
     single { MockSubscriptionRepository(clock = get()) }
-    single<SubscriptionRepository> { get<MockSubscriptionRepository>() }
-    single<CardRepository> {
-        MockCardRepository(subscriptions = get(), simulateLatency = { delay(400) })
-    }
+    single<SubscriptionRepository> { RemoteSubscriptionRepository(api = get()) }
+    single<CardRepository> { RemoteCardRepository(api = get()) }
     single<NotificationRepository> { MockNotificationRepository(get()) }
 
     viewModel {
