@@ -52,9 +52,18 @@ data class CardFormState(
     val isSaving: Boolean = false
 )
 
+data class CardPickerState(
+    val cards: List<BankCard> = emptyList(),
+    val isLoading: Boolean = true,
+    val isError: Boolean = false,
+    val linkingId: String? = null
+)
+
 sealed interface CardsEvent {
     data class ShowMessage(val text: String) : CardsEvent
     data object CardAdded : CardsEvent
+
+    data class CardLinked(val foundSubscriptions: Int?) : CardsEvent
     data class CardDeleted(val deletedSubscriptions: Int) : CardsEvent
 }
 
@@ -68,6 +77,9 @@ class CardsViewModel(
 
     private val _form = MutableStateFlow<CardFormState?>(null)
     val form: StateFlow<CardFormState?> = _form.asStateFlow()
+
+    private val _picker = MutableStateFlow<CardPickerState?>(null)
+    val picker: StateFlow<CardPickerState?> = _picker.asStateFlow()
 
     private val _events = Channel<CardsEvent>(Channel.BUFFERED)
     val events: Flow<CardsEvent> = _events.receiveAsFlow()
@@ -100,7 +112,62 @@ class CardsViewModel(
 
 
     fun onAddClick() {
+        _picker.value = CardPickerState()
+        loadAvailable()
+    }
+
+    fun loadAvailable() {
+        viewModelScope.launch {
+            _picker.update { it?.copy(isLoading = true, isError = false) }
+            try {
+                val available = cardRepository.getAvailableCards()
+                _picker.update { it?.copy(cards = available, isLoading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _picker.update { it?.copy(isLoading = false, isError = true) }
+            }
+        }
+    }
+
+    fun onPickerDismissed() {
+        if (_picker.value?.linkingId == null) _picker.value = null
+    }
+
+    fun onManualClick() {
+        if (_picker.value?.linkingId != null) return
+        _picker.value = null
         _form.value = CardFormState()
+    }
+
+    fun onLinkClick(card: BankCard) {
+        val picker = _picker.value ?: return
+        if (picker.linkingId != null) return
+
+        _picker.update { it?.copy(linkingId = card.id) }
+        viewModelScope.launch {
+            try {
+                val linked = cardRepository.linkCard(card.id)
+                _picker.value = null
+                _uiState.update { state ->
+                    if (state is CardsUiState.Success) state.copy(cards = state.cards + linked.card)
+                    else CardsUiState.Success(listOf(linked.card))
+                }
+                refreshSubscriptions()
+                _events.send(CardsEvent.CardLinked(linked.foundSubscriptions))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _picker.update { it?.copy(linkingId = null) }
+                _events.send(CardsEvent.ShowMessage(e.toUserMessage()))
+                if (e is ApiException &&
+                    (e.code == ApiErrorCode.CONFLICT || e.code == ApiErrorCode.CARD_NOT_FOUND)
+                ) {
+                    loadAvailable()
+                    load()
+                }
+            }
+        }
     }
 
     fun onFormDismissed() {

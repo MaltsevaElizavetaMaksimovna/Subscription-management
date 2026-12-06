@@ -37,6 +37,16 @@
     <string name="cards_error_bank_empty">Укажите банк</string>
     <string name="cards_error_too_long">Не больше 100 символов</string>
 
+    <string name="cards_link_title">Привязать карту</string>
+    <string name="cards_link_hint">Выберите карту, по которой нужно найти подписки</string>
+    <string name="cards_link_empty">Готовых карт нет. Можно добавить карту вручную, но подписки по ней найдены не будут</string>
+    <string name="cards_link_error">Не удалось загрузить карты</string>
+    <string name="cards_link_searching">Привязываем карту и ищем подписки…</string>
+    <string name="cards_link_manual">Добавить вручную</string>
+    <string name="cards_linked_found">Карта привязана. Найдено: %1$s</string>
+    <string name="cards_linked_none">Карта привязана. Подписок не найдено</string>
+    <string name="cards_linked_pending">Карта привязана. Поиск подписок ещё идёт, обновите список позже</string>
+
     <string name="hidden_title">Скрытые и отклонённые</string>
     <string name="hidden_tab_hidden">Скрытые (%1$d)</string>
     <string name="hidden_tab_rejected">Отклонённые (%1$d)</string>

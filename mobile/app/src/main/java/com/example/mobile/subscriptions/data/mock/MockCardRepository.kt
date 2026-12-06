@@ -5,6 +5,7 @@ import com.example.mobile.subscriptions.domain.error.ApiException
 import com.example.mobile.subscriptions.domain.model.BankCard
 import com.example.mobile.subscriptions.domain.model.CARD_TEXT_MAX_LENGTH
 import com.example.mobile.subscriptions.domain.model.CardType
+import com.example.mobile.subscriptions.domain.model.LinkedCard
 import com.example.mobile.subscriptions.domain.model.NewCard
 import com.example.mobile.subscriptions.domain.model.PaymentSystem
 import com.example.mobile.subscriptions.domain.repository.CardRepository
@@ -37,6 +38,33 @@ object MockCards {
 
     fun remove(id: String) {
         cards.removeAll { it.id == id }
+    }
+
+    private val availableCards = mutableListOf(
+        BankCard(
+            id = "card-avail-5916",
+            last4 = "5916",
+            cardType = CardType.DEBIT,
+            paymentSystem = PaymentSystem.VISA,
+            bankName = "Т-Банк",
+            name = "Накопительная"
+        ),
+        BankCard(
+            id = "card-avail-1560",
+            last4 = "1560",
+            cardType = CardType.CREDIT,
+            paymentSystem = PaymentSystem.MIR,
+            bankName = "Альфа-Банк",
+            name = "Кредитка"
+        )
+    )
+
+    fun available(): List<BankCard> = availableCards.toList()
+
+    fun takeAvailable(id: String): BankCard? {
+        val card = availableCards.firstOrNull { it.id == id } ?: return null
+        availableCards.remove(card)
+        return card
     }
 }
 
@@ -99,6 +127,21 @@ class MockCardRepository(
         return deletedSubscriptions
     }
 
+    override suspend fun getAvailableCards(): List<BankCard> {
+        simulateLatency()
+        fail(OP_AVAILABLE)
+        return MockCards.available()
+    }
+
+    override suspend fun linkCard(id: String): LinkedCard {
+        simulateLatency()
+        fail(OP_LINK)
+        val card = MockCards.takeAvailable(id)
+            ?: throw ApiException(ApiErrorCode.CARD_NOT_FOUND, "Карта не найдена")
+        MockCards.add(card)
+        return LinkedCard(card = card, foundSubscriptions = 0)
+    }
+
     private fun fail(operation: String) {
         failWith(operation)?.let { throw it }
     }
@@ -107,6 +150,8 @@ class MockCardRepository(
         const val OP_LIST = "cards"
         const val OP_ADD = "card_add"
         const val OP_DELETE = "card_delete"
+        const val OP_AVAILABLE = "card_available"
+        const val OP_LINK = "card_link"
         const val MAX_CARDS = 20
         val LAST4_REGEX = Regex("^\\d{4}$")
     }
