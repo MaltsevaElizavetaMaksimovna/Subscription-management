@@ -28,9 +28,14 @@ private fun HttpException.toApiException(): ApiException {
 
     return ApiException(
         code = body?.code ?: fallbackCode(code()),
-        message = body?.message,
+        message = body?.message ?: fallbackMessage(code()),
         details = body?.details.orEmpty()
     )
+}
+
+private fun fallbackMessage(httpStatus: Int): String = when {
+    httpStatus >= 500 -> "Сервер временно недоступен (HTTP $httpStatus)"
+    else -> "Не удалось выполнить действие (HTTP $httpStatus)"
 }
 
 private fun fallbackCode(httpStatus: Int): String = when (httpStatus) {

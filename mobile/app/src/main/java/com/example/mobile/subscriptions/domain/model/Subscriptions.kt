@@ -31,7 +31,11 @@ data class SubscriptionDTO(
     val history: List<HistoryItem>? = null
 ) {
     val isPriceIncreased: Boolean
-        get() = previous_amount != null && amount > previous_amount
+        get() {
+            val previous = previous_amount ?: return false
+            if (amount <= previous) return false
+            return history?.let { !hasTwoChargesAtPrice(it, amount, currency) } ?: true
+        }
 
     val cardLast4: String get() = card_id
 }

@@ -115,7 +115,11 @@ abstract class CachingSubscriptionRepository : SubscriptionRepository {
     }
 
     private fun replace(updated: SubscriptionDTO) {
-        _subscriptions.update { list -> list?.map { if (it.id == updated.id) updated else it } }
+        _subscriptions.update { list ->
+            list?.map { old ->
+                if (old.id == updated.id) updated.copy(history = updated.history ?: old.history) else old
+            }
+        }
     }
 
     private fun upsert(item: SubscriptionDTO) {

@@ -13,7 +13,10 @@ import com.example.mobile.subscriptions.domain.model.MonthHistory
 import com.example.mobile.subscriptions.domain.model.NewSubscription
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
 import com.example.mobile.subscriptions.domain.model.Transaction
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import java.time.YearMonth
+import kotlin.coroutines.cancellation.CancellationException
 
 class RemoteSubscriptionRepository(
     private val api: SubscriptionApi
@@ -23,7 +26,7 @@ class RemoteSubscriptionRepository(
         val all = mutableListOf<SubscriptionDto>()
         var offset = 0
         while (true) {
-            val page = safeCall { api.getSubscriptions(limit = PAGE_SIZE, offset = offset) }
+            val page = safeCall { api.getSubscriptionsWithHistory(limit = PAGE_SIZE, offset = offset) }
                 .requireData()
             all += page
             if (page.size < PAGE_SIZE) break
@@ -32,8 +35,19 @@ class RemoteSubscriptionRepository(
         return all.toUi()
     }
 
-    override suspend fun fetchOne(id: String): SubscriptionDTO =
-        safeCall { api.getSubscription(id) }.requireData().toUi()
+    override suspend fun fetchOne(id: String): SubscriptionDTO = coroutineScope {
+        val subscription = async { safeCall { api.getSubscription(id) }.requireData() }
+        val history = async {
+            try {
+                safeCall { api.getHistory(id) }.requireData()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+        subscription.await().copy(history = history.await()).toUi()
+    }
 
     override suspend fun send(id : String, action: SubscriptionAction): SubscriptionDTO =
         safeCall { api.act(id, action.path) }.requireData().toUi()

@@ -5,7 +5,6 @@ import com.example.mobile.subscriptions.data.remote.dto.HistoryItemDto
 import com.example.mobile.subscriptions.data.remote.dto.MonthHistoryDto
 import com.example.mobile.subscriptions.data.remote.dto.SubscriptionDto
 import com.example.mobile.subscriptions.data.remote.dto.TransactionDto
-import com.example.mobile.subscriptions.domain.model.HistoryItem
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -14,6 +13,12 @@ import retrofit2.http.Query
 interface SubscriptionApi {
     @GET("subscriptions")
     suspend fun getSubscriptions(
+        @Query("limit") limit: Int,
+        @Query("offset") offset: Int
+    ): ApiResponse<List<SubscriptionDto>>
+
+    @GET("subscriptions/with-history")
+    suspend fun getSubscriptionsWithHistory(
         @Query("limit") limit: Int,
         @Query("offset") offset: Int
     ): ApiResponse<List<SubscriptionDto>>
