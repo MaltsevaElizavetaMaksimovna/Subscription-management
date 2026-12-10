@@ -19,18 +19,18 @@ type txHandlers struct {
 }
 
 type txDTO struct {
-	ID              uuid.UUID   `json:"id"`
-	CardID          uuid.UUID   `json:"card_id"`
-	MerchantName    string      `json:"merchant_name"`
-	Amount          json.Number `json:"amount"`
-	Currency        string      `json:"currency"`
-	TransactionDate string      `json:"transaction_date"`
-	TransactionType string      `json:"transaction_type"`
-	Status          string      `json:"status"`
-	Category        *string     `json:"category"`
-	IsSynthetic     bool        `json:"is_synthetic"`
-	CreatedAt       time.Time   `json:"created_at"`
-}
+	ID              uuid.UUID   `json:"id" format:"uuid" example:"c1a8e3f7-6b2d-4d90-b4c5-0e9f1a2b3c4d"`
+	CardID          uuid.UUID   `json:"card_id" format:"uuid" example:"5d0e7a14-8c3b-4f26-9a1e-2b6c4d8f0e37"`
+	MerchantName    string      `json:"merchant_name" example:"Netflix"`
+	Amount          json.Number `json:"amount" swaggertype:"number" example:"799.00"` // всегда с двумя знаками после запятой
+	Currency        string      `json:"currency" example:"RUB"`
+	TransactionDate string      `json:"transaction_date" format:"date" example:"2026-11-03"`
+	TransactionType string      `json:"transaction_type" enums:"DEBIT,CREDIT" example:"DEBIT"` // DEBIT - списание, CREDIT - зачисление
+	Status          string      `json:"status" enums:"COMPLETED,FAILED" example:"COMPLETED"`
+	Category        *string     `json:"category" extensions:"x-nullable" example:"entertainment"`
+	IsSynthetic     bool        `json:"is_synthetic" example:"false"` // true - создана генератором тестовых данных
+	CreatedAt       time.Time   `json:"created_at" format:"date-time" example:"2026-11-03T04:00:00Z"`
+} // @name Transaction
 
 func toTxDTO(t txdomain.Transaction) txDTO {
 	return txDTO{ID: t.ID, CardID: t.CardID, MerchantName: t.MerchantName, Amount: json.Number(t.Amount.StringFixed(2)),
@@ -38,10 +38,38 @@ func toTxDTO(t txdomain.Transaction) txDTO {
 		Status: string(t.Status), Category: t.Category, IsSynthetic: t.IsSynthetic, CreatedAt: t.CreatedAt}
 }
 
+type createTxRequest struct {
+	CardID          string      `json:"card_id" validate:"required"`
+	MerchantName    string      `json:"merchant_name" validate:"required,max=255"`
+	Amount          json.Number `json:"amount" validate:"required"`
+	Currency        string      `json:"currency"`
+	TransactionDate string      `json:"transaction_date" validate:"required"`
+	TransactionType string      `json:"transaction_type"`
+	Status          string      `json:"status"`
+	Category        *string     `json:"category" validate:"omitempty,max=50"`
+}
+
 func (h *txHandlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	HandleError(w, r, h.log, err)
 }
 
+// @Summary Список операций
+// @Description Операции пользователя, новые сначала (по дате операции, затем по времени создания).
+// @Description Фильтры: карта и период (границы включительно). Если from позже to - VALIDATION_ERROR.
+// @Description Пагинация limit/offset; общее число записей не возвращается.
+// @Tags Transactions
+// @Produce json
+// @Security BearerAuth
+// @Param card_id query string false "Только операции этой карты" format(uuid)
+// @Param from query string false "Начало периода, ГГГГ-ММ-ДД" format(date)
+// @Param to query string false "Конец периода, ГГГГ-ММ-ДД" format(date)
+// @Param limit query int false "Размер страницы" minimum(1) maximum(200) default(50)
+// @Param offset query int false "Смещение" minimum(0) maximum(1000000) default(0)
+// @Success 200 {object} successEnvelope{data=[]txDTO}
+// @Failure 400 {object} errorEnvelope "VALIDATION_ERROR - ошибка валидации; в error.details поле → сообщение"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /transactions [get]
 func (h *txHandlers) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	var v validation.Collector
@@ -89,6 +117,16 @@ func (h *txHandlers) list(w http.ResponseWriter, r *http.Request) {
 	WriteData(w, r, http.StatusOK, out)
 }
 
+// @Summary Удалить операцию
+// @Tags Transactions
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "ID операции" format(uuid)
+// @Success 204 "Операция удалена"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 404 {object} errorEnvelope "TRANSACTION_NOT_FOUND - операция не найдена (в том числе чужая или некорректный ID)"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /transactions/{id} [delete]
 func (h *txHandlers) delete(w http.ResponseWriter, r *http.Request) {
 	id, err := pathUUID(r, "id", txdomain.ErrNotFound)
 	if err != nil {

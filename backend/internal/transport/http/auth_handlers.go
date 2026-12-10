@@ -32,13 +32,13 @@ type authHandlers struct {
 // userDTO - профиль. display_name, avatar_url и avatar_updated_at присутствуют всегда и могут быть null.
 // В avatar_url добавлен параметр ?v=<unix-время avatar_updated_at>, чтобы клиент не держал старую картинку в кэше.
 type userDTO struct {
-	ID              uuid.UUID  `json:"id"`
-	Email           string     `json:"email"`
-	DisplayName     *string    `json:"display_name"`
-	AvatarURL       *string    `json:"avatar_url"`
-	AvatarUpdatedAt *time.Time `json:"avatar_updated_at"`
-	CreatedAt       time.Time  `json:"created_at"`
-}
+	ID              uuid.UUID  `json:"id" format:"uuid" example:"3f2b8c1e-5a4d-4c0e-9d1a-7b6f2e8a9c10"`
+	Email           string     `json:"email" format:"email" example:"maria@example.com"`
+	DisplayName     *string    `json:"display_name" extensions:"x-nullable" example:"Мария"`
+	AvatarURL       *string    `json:"avatar_url" extensions:"x-nullable" example:"https://cdn.example.com/avatars/3f2b.jpg?v=1764000000"`
+	AvatarUpdatedAt *time.Time `json:"avatar_updated_at" format:"date-time" extensions:"x-nullable" example:"2026-11-23T11:00:00Z"`
+	CreatedAt       time.Time  `json:"created_at" format:"date-time" example:"2026-11-01T09:30:00Z"`
+} // @name User
 
 func toUserDTO(u userdomain.User) userDTO {
 	return userDTO{
@@ -92,46 +92,48 @@ func (o *optionalName) UnmarshalJSON(b []byte) error {
 }
 
 type updateProfileRequest struct {
-	DisplayName optionalName `json:"display_name"`
-}
+	// Поле обязательно: строка до 100 символов (пробелы по краям обрезаются); null или "" удаляют имя.
+	DisplayName optionalName `json:"display_name" swaggertype:"string" extensions:"x-nullable" maxLength:"100" example:"Мария"`
+} // @name UpdateProfileRequest
 
 type tokensDTO struct {
-	AccessToken      string  `json:"access_token"`
-	TokenType        string  `json:"token_type"`
-	ExpiresIn        int     `json:"expires_in"`
-	RefreshToken     string  `json:"refresh_token"`
-	RefreshExpiresIn int     `json:"refresh_expires_in"`
+	AccessToken      string  `json:"access_token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."` // короткоживущий JWT для заголовка Authorization: Bearer
+	TokenType        string  `json:"token_type" enums:"Bearer" example:"Bearer"`
+	ExpiresIn        int     `json:"expires_in" example:"900"`               // время жизни access-токена, секунды
+	RefreshToken     string  `json:"refresh_token" example:"q3Zk0d1xW8v..."` // одноразовый refresh-токен (ротируется при каждом /auth/refresh)
+	RefreshExpiresIn int     `json:"refresh_expires_in" example:"2592000"`   // время жизни refresh-токена, секунды
 	User             userDTO `json:"user"`
-}
+} // @name Tokens
 
 type registerRequest struct {
-	Email       string  `json:"email" validate:"required,max=254"`
-	Password    string  `json:"password" validate:"required"`
-	DisplayName *string `json:"display_name" validate:"omitempty,max=100"`
-}
+	Email       string  `json:"email" validate:"required,max=254" format:"email" maxLength:"254" example:"maria@example.com"`                 // приводится к нижнему регистру
+	Password    string  `json:"password" validate:"required" format:"password" minLength:"8" maxLength:"128" example:"correct-horse-battery"` // 8-128 символов, не из списка распространённых паролей
+	DisplayName *string `json:"display_name" validate:"omitempty,max=100" extensions:"x-nullable" maxLength:"100" example:"Мария"`
+} // @name RegisterRequest
 
 type loginRequest struct {
-	Email    string `json:"email" validate:"required,max=254"`
-	Password string `json:"password" validate:"required"`
-}
+	Email    string `json:"email" validate:"required,max=254" format:"email" maxLength:"254" example:"maria@example.com"`
+	Password string `json:"password" validate:"required" format:"password" example:"correct-horse-battery"`
+} // @name LoginRequest
 
 type refreshRequest struct {
-	RefreshToken string `json:"refresh_token"`
-}
+	// Можно не передавать, если включён режим cookie: токен берётся из cookie __Host-refresh_token.
+	RefreshToken string `json:"refresh_token" example:"q3Zk0d1xW8v..."`
+} // @name RefreshRequest
 
 type changePasswordRequest struct {
-	CurrentPassword string `json:"current_password" validate:"required"`
-	NewPassword     string `json:"new_password" validate:"required"`
-}
+	CurrentPassword string `json:"current_password" validate:"required" format:"password" example:"correct-horse-battery"`
+	NewPassword     string `json:"new_password" validate:"required" format:"password" minLength:"8" maxLength:"128" example:"new-correct-horse-staple"` // политика как при регистрации
+} // @name ChangePasswordRequest
 
 type sessionDTO struct {
-	ID         uuid.UUID `json:"id"`
-	CreatedAt  time.Time `json:"created_at"`
-	LastUsedAt time.Time `json:"last_used_at"`
-	UserAgent  string    `json:"user_agent"`
-	IP         string    `json:"ip"`
-	Current    bool      `json:"current"`
-}
+	ID         uuid.UUID `json:"id" format:"uuid" example:"9c1d6f0a-2b7e-4a53-8f3c-5e1a7d4b2c68"`
+	CreatedAt  time.Time `json:"created_at" format:"date-time" example:"2026-11-20T08:15:00Z"`
+	LastUsedAt time.Time `json:"last_used_at" format:"date-time" example:"2026-11-23T10:42:11Z"`
+	UserAgent  string    `json:"user_agent" example:"SubsApp/1.4 (Android 14)"`
+	IP         string    `json:"ip" example:"203.0.113.7"`
+	Current    bool      `json:"current" example:"true"` // true - сессия, из которой сделан этот запрос
+} // @name Session
 
 // ---- helpers -------------------------------------------------------------
 
@@ -172,6 +174,24 @@ func principal(r *http.Request) auth.Principal {
 
 // ---- handlers ------------------------------------------------------------
 
+// @Summary Регистрация по email и паролю
+// @Description Создаёт аккаунт и сразу выдаёт пару токенов (access + refresh).
+// @Description Email приводится к нижнему регистру. Пароль: 8-128 символов, слишком распространённые пароли отклоняются.
+// @Description Лимит: 5 запросов в час с одного IP.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param body body registerRequest true "Данные регистрации"
+// @Success 201 {object} successEnvelope{data=tokensDTO}
+// @Failure 400 {object} errorEnvelope "VALIDATION_ERROR - некорректный JSON или ошибка валидации; в error.details поле → сообщение"
+// @Failure 409 {object} errorEnvelope "EMAIL_TAKEN - email уже зарегистрирован"
+// @Failure 429 {object} errorEnvelope "RATE_LIMITED - превышен лимит запросов"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Failure 503 {object} errorEnvelope "SERVICE_BUSY - сервис перегружен, повторите через Retry-After секунд"
+// @Header 201 {string} Set-Cookie "__Host-refresh_token (HttpOnly; Secure; SameSite=Strict) - только если на сервере включён режим cookie"
+// @Header 429 {integer} Retry-After "Секунд до следующей попытки"
+// @Header 503 {integer} Retry-After "Секунд до следующей попытки"
+// @Router /auth/register [post]
 func (h *authHandlers) register(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
 	if err := decodeJSON(w, r, &req, false); err != nil {
@@ -191,6 +211,23 @@ func (h *authHandlers) register(w http.ResponseWriter, r *http.Request) {
 	h.writeTokens(w, r, http.StatusCreated, res)
 }
 
+// @Summary Вход по email и паролю
+// @Description Любая ошибка учётных данных (неизвестный email или неверный пароль) даёт одинаковый ответ INVALID_CREDENTIALS.
+// @Description Лимит: 20 запросов за 15 минут с одного IP.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param body body loginRequest true "Учётные данные"
+// @Success 200 {object} successEnvelope{data=tokensDTO}
+// @Failure 400 {object} errorEnvelope "VALIDATION_ERROR - некорректный JSON или ошибка валидации; в error.details поле → сообщение"
+// @Failure 401 {object} errorEnvelope "INVALID_CREDENTIALS - неверный email или пароль"
+// @Failure 429 {object} errorEnvelope "RATE_LIMITED - превышен лимит запросов"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Failure 503 {object} errorEnvelope "SERVICE_BUSY - сервис перегружен, повторите через Retry-After секунд"
+// @Header 200 {string} Set-Cookie "__Host-refresh_token (HttpOnly; Secure; SameSite=Strict) - только если на сервере включён режим cookie"
+// @Header 429 {integer} Retry-After "Секунд до следующей попытки"
+// @Header 503 {integer} Retry-After "Секунд до следующей попытки"
+// @Router /auth/login [post]
 func (h *authHandlers) login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if err := decodeJSON(w, r, &req, false); err != nil {
@@ -209,6 +246,23 @@ func (h *authHandlers) login(w http.ResponseWriter, r *http.Request) {
 	h.writeTokens(w, r, http.StatusOK, res)
 }
 
+// @Summary Обновление пары токенов (ротация refresh)
+// @Description Принимает refresh-токен в теле запроса либо (в режиме cookie) из cookie __Host-refresh_token, если в теле его нет.
+// @Description Refresh-токен одноразовый: в ответе приходит новая пара, старый токен перестаёт работать.
+// @Description Повторное использование уже обменянного токена отзывает всю цепочку сессии.
+// @Description Лимит: 60 запросов в минуту с одного IP.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param body body refreshRequest false "Тело можно не передавать, если токен лежит в cookie"
+// @Success 200 {object} successEnvelope{data=tokensDTO}
+// @Failure 400 {object} errorEnvelope "VALIDATION_ERROR - некорректный JSON или ошибка валидации; в error.details поле → сообщение"
+// @Failure 401 {object} errorEnvelope "INVALID_REFRESH_TOKEN, SESSION_REVOKED, SESSION_EXPIRED"
+// @Failure 429 {object} errorEnvelope "RATE_LIMITED - превышен лимит запросов"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Header 200 {string} Set-Cookie "__Host-refresh_token (HttpOnly; Secure; SameSite=Strict) - только если на сервере включён режим cookie"
+// @Header 429 {integer} Retry-After "Секунд до следующей попытки"
+// @Router /auth/refresh [post]
 func (h *authHandlers) refresh(w http.ResponseWriter, r *http.Request) {
 	var req refreshRequest
 	if err := decodeJSON(w, r, &req, true); err != nil {
@@ -229,6 +283,15 @@ func (h *authHandlers) refresh(w http.ResponseWriter, r *http.Request) {
 	h.writeTokens(w, r, http.StatusOK, res)
 }
 
+// @Summary Выход из текущей сессии
+// @Description Отзывает текущую сессию (идемпотентно) и очищает cookie с refresh-токеном.
+// @Tags Auth
+// @Produce json
+// @Security BearerAuth
+// @Success 204 "Сессия отозвана"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /auth/logout [post]
 func (h *authHandlers) logout(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	if err := h.svc.Logout(r.Context(), p.UserID, p.SessionID); err != nil {
@@ -239,6 +302,15 @@ func (h *authHandlers) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// @Summary Выход из всех сессий
+// @Description Отзывает все сессии пользователя и очищает cookie с refresh-токеном.
+// @Tags Auth
+// @Produce json
+// @Security BearerAuth
+// @Success 204 "Все сессии отозваны"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /auth/logout-all [post]
 func (h *authHandlers) logoutAll(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	if err := h.svc.LogoutAll(r.Context(), p.UserID, p.SessionID); err != nil {
@@ -249,6 +321,15 @@ func (h *authHandlers) logoutAll(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// @Summary Профиль текущего пользователя
+// @Description Алиас: GET /auth/me.
+// @Tags Users
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} successEnvelope{data=userDTO}
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /users/me [get]
 func (h *authHandlers) me(w http.ResponseWriter, r *http.Request) {
 	u, err := h.svc.Me(r.Context(), principal(r).UserID)
 	if err != nil {
@@ -260,6 +341,20 @@ func (h *authHandlers) me(w http.ResponseWriter, r *http.Request) {
 
 // PATCH /users/me {"display_name": "Мария"}: до 100 символов, пробелы по краям обрезаются,
 // пустая строка или null удаляют имя. Ответ - обновлённый профиль (как GET /users/me).
+//
+// @Summary Изменить имя профиля
+// @Description Поле display_name обязательно: строка до 100 символов (пробелы по краям обрезаются); null или пустая строка удаляют имя.
+// @Description Ответ - обновлённый профиль (как GET /users/me).
+// @Tags Users
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param body body updateProfileRequest true "Новое имя"
+// @Success 200 {object} successEnvelope{data=userDTO}
+// @Failure 400 {object} errorEnvelope "VALIDATION_ERROR - некорректный JSON или ошибка валидации; в error.details поле → сообщение"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /users/me [patch]
 func (h *authHandlers) updateMe(w http.ResponseWriter, r *http.Request) {
 	var req updateProfileRequest
 	if err := decodeJSON(w, r, &req, false); err != nil {
@@ -279,6 +374,15 @@ func (h *authHandlers) updateMe(w http.ResponseWriter, r *http.Request) {
 	WriteData(w, r, http.StatusOK, toUserDTO(*u))
 }
 
+// @Summary Список активных сессий
+// @Description Сессии пользователя; у той, из которой сделан запрос, current = true.
+// @Tags Auth
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} successEnvelope{data=[]sessionDTO}
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /auth/sessions [get]
 func (h *authHandlers) sessions(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	list, err := h.svc.Sessions(r.Context(), p.UserID, p.SessionID)
@@ -294,6 +398,17 @@ func (h *authHandlers) sessions(w http.ResponseWriter, r *http.Request) {
 	WriteData(w, r, http.StatusOK, out)
 }
 
+// @Summary Завершить сессию
+// @Description Отзывает сессию пользователя по ID. Чужая, несуществующая сессия или некорректный ID - 404.
+// @Tags Auth
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "ID сессии" format(uuid)
+// @Success 204 "Сессия отозвана"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 404 {object} errorEnvelope "NOT_FOUND - сессия не найдена"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /auth/sessions/{id} [delete]
 func (h *authHandlers) revokeSession(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -307,6 +422,21 @@ func (h *authHandlers) revokeSession(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// @Summary Смена пароля
+// @Description Меняет пароль и отзывает все остальные сессии пользователя (текущая остаётся).
+// @Description Неверный текущий пароль возвращается как VALIDATION_ERROR с details.current_password.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param body body changePasswordRequest true "Текущий и новый пароль"
+// @Success 204 "Пароль изменён"
+// @Failure 400 {object} errorEnvelope "VALIDATION_ERROR - некорректный JSON или ошибка валидации; в error.details поле → сообщение"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Failure 503 {object} errorEnvelope "SERVICE_BUSY - сервис перегружен, повторите через Retry-After секунд"
+// @Header 503 {integer} Retry-After "Секунд до следующей попытки"
+// @Router /auth/password/change [post]
 func (h *authHandlers) changePassword(w http.ResponseWriter, r *http.Request) {
 	var req changePasswordRequest
 	if err := decodeJSON(w, r, &req, false); err != nil {

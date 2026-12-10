@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	_ "subscriptions_analyze/docs"
 	"subscriptions_analyze/internal/auth/domain"
 	"subscriptions_analyze/internal/auth/usecase"
 	carduse "subscriptions_analyze/internal/cards/usecase"
@@ -17,6 +18,9 @@ import (
 	subdomain "subscriptions_analyze/internal/subscriptions/domain"
 	subuse "subscriptions_analyze/internal/subscriptions/usecase"
 	txuse "subscriptions_analyze/internal/transactions/usecase"
+	"subscriptions_analyze/internal/users/avatar"
+
+	httpSwagger "github.com/swaggo/http-swagger"
 )
 
 // Limit — не более Max запросов за Window на IP
@@ -30,6 +34,8 @@ type RateLimits struct {
 	Register, Login, Refresh Limit
 	// Synthetic — генерация синтетических данных, на пользователя (user_id из JWT).
 	Synthetic Limit
+	// Avatar - загрузка аватара, на пользователя: перекодирование изображения заметно нагружает CPU.
+	Avatar Limit
 }
 
 // DefaultRateLimits — значения из ТЗ.
@@ -40,18 +46,22 @@ func DefaultRateLimits() RateLimits {
 		Refresh:  Limit{60, time.Minute},
 		// 10 генераций в час на пользователя.
 		Synthetic: Limit{10, time.Hour},
+		Avatar:    Limit{20, time.Hour},
 	}
 }
 
 // Deps — зависимости HTTP-слоя.
 type Deps struct {
-	Auth           *usecase.Service
-	Cards          *carduse.Service
-	Transactions   *txuse.Service
-	Subscriptions  *subuse.Service
-	Generator      *datagenerator.Service
-	Detection      *detuse.Service
-	Notifications  *notifuse.Service
+	Auth          *usecase.Service
+	Cards         *carduse.Service
+	Transactions  *txuse.Service
+	Subscriptions *subuse.Service
+	Generator     *datagenerator.Service
+	Detection     *detuse.Service
+	Notifications *notifuse.Service
+	Avatars       *avatar.Service
+	// Media - раздача файлов локального хранилища аватаров (только режим разработки); nil - не монтируется.
+	Media          http.Handler
 	Authn          *Authenticator
 	Limiter        domain.RateLimiter
 	Log            *slog.Logger
@@ -69,6 +79,8 @@ func NewRouter(d Deps) http.Handler {
 	syn := &syntheticHandlers{svc: d.Generator, log: d.Log}
 	det := &detectionHandlers{svc: d.Detection, log: d.Log}
 	notif := &notificationHandlers{svc: d.Notifications, log: d.Log}
+	avatars := &avatarHandlers{svc: d.Avatars, log: d.Log}
+	avatarRL := UserRateLimit(d.Limiter, d.Log, "avatar", d.Limits.Avatar.Max, d.Limits.Avatar.Window)
 	userRL := UserRateLimit(d.Limiter, d.Log, "synthetic", d.Limits.Synthetic.Max, d.Limits.Synthetic.Window)
 	rl := func(name string, l Limit) func(http.Handler) http.Handler {
 		return RateLimit(d.Limiter, d.Log, name, l.Max, l.Window)
@@ -82,6 +94,12 @@ func NewRouter(d Deps) http.Handler {
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Метод не поддерживается", nil)
 	})
+
+	r.Get("/swagger/*", httpSwagger.Handler(
+		httpSwagger.URL("/swagger/doc.json"),
+	))
+
+	mountMedia(r, d.Media)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Route("/auth", func(r chi.Router) {
@@ -113,6 +131,8 @@ func NewRouter(d Deps) http.Handler {
 				r.Use(NoStore)
 				r.Get("/me", h.me)
 				r.Patch("/me", h.updateMe)
+				r.With(avatarRL).Put("/me/avatar", avatars.put)
+				r.Delete("/me/avatar", avatars.remove)
 			})
 
 			r.Route("/cards", func(r chi.Router) {
@@ -177,4 +197,12 @@ func NewRouter(d Deps) http.Handler {
 		})
 	})
 	return r
+}
+
+// mountMedia подключает раздачу файлов локального хранилища аватаров на /media (nil - ничего не делает).
+// Публичный путь без авторизации: файлы - это уже опубликованные аватары с непредсказуемыми именами.
+func mountMedia(r chi.Router, media http.Handler) {
+	if media != nil {
+		r.Mount("/media", http.StripPrefix("/media", media))
+	}
 }
