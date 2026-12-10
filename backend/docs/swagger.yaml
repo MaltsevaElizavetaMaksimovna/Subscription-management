@@ -1,0 +1,3674 @@
+basePath: /api/v1
+consumes:
+- application/json
+definitions:
+  AmountHistoryEntry:
+    properties:
+      amount:
+        example: 799
+        type: number
+      card_id:
+        example: 5d0e7a14-8c3b-4f26-9a1e-2b6c4d8f0e37
+        format: uuid
+        type: string
+      charged_at:
+        example: "2026-11-03"
+        format: date
+        type: string
+      currency:
+        example: RUB
+        type: string
+      id:
+        example: a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d
+        format: uuid
+        type: string
+      source:
+        description: detected - найдено по операции; manual - добавлено вручную; corrected
+          - правка суммы пользователем
+        enum:
+        - detected
+        - manual
+        - corrected
+        example: detected
+        type: string
+      subscription_id:
+        example: e4b1c2d3-7a8f-4b90-a1c2-3d4e5f6a7b8c
+        format: uuid
+        type: string
+      transaction_id:
+        description: нет у записей source = manual / corrected
+        example: c1a8e3f7-6b2d-4d90-b4c5-0e9f1a2b3c4d
+        format: uuid
+        type: string
+    type: object
+  Card:
+    properties:
+      bank_name:
+        example: Т-Банк
+        type: string
+      card_name:
+        example: Основная
+        type: string
+        x-nullable: true
+      card_number:
+        description: последние 4 цифры
+        example: "4242"
+        type: string
+      card_type:
+        enum:
+        - debit
+        - credit
+        - prepaid
+        example: debit
+        type: string
+      created_at:
+        example: "2026-11-01T09:30:00Z"
+        format: date-time
+        type: string
+      id:
+        example: 5d0e7a14-8c3b-4f26-9a1e-2b6c4d8f0e37
+        format: uuid
+        type: string
+      is_active:
+        description: false - карта деактивирована
+        example: true
+        type: boolean
+      is_default:
+        description: карта по умолчанию (одна на пользователя)
+        example: true
+        type: boolean
+      is_linked:
+        description: false - карта доступна для привязки (GET /cards/available)
+        example: true
+        type: boolean
+      is_synthetic:
+        description: true - создана генератором тестовых данных
+        example: false
+        type: boolean
+      linked_at:
+        example: "2026-11-02T12:00:00Z"
+        format: date-time
+        type: string
+        x-nullable: true
+      payment_system:
+        enum:
+        - visa
+        - mastercard
+        - mir
+        example: mir
+        type: string
+    type: object
+  ChangePasswordRequest:
+    properties:
+      current_password:
+        example: correct-horse-battery
+        format: password
+        type: string
+      new_password:
+        description: политика как при регистрации
+        example: new-correct-horse-staple
+        format: password
+        maxLength: 128
+        minLength: 8
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
+  CreateCardRequest:
+    properties:
+      bank_name:
+        default: Т-Банк
+        example: Сбербанк
+        maxLength: 100
+        type: string
+      card_name:
+        description: не может быть пустым, если передано
+        example: Зарплатная
+        maxLength: 100
+        type: string
+        x-nullable: true
+      card_number:
+        description: 'ТОЛЬКО последние 4 цифры: полный номер сервис не принимает'
+        example: "4242"
+        maxLength: 4
+        minLength: 4
+        type: string
+      card_type:
+        default: debit
+        enum:
+        - debit
+        - credit
+        - prepaid
+        example: debit
+        type: string
+      is_default:
+        default: false
+        description: первая активная карта становится картой по умолчанию автоматически
+        type: boolean
+      payment_system:
+        default: mir
+        enum:
+        - visa
+        - mastercard
+        - mir
+        example: visa
+        type: string
+    required:
+    - card_number
+    type: object
+  CreateSubscriptionRequest:
+    properties:
+      amount:
+        description: '> 0, не более 2 знаков после запятой'
+        example: 799
+        type: number
+      cadence:
+        enum:
+        - weekly
+        - monthly
+        - yearly
+        example: monthly
+        type: string
+      card_id:
+        description: своя привязанная карта
+        example: 5d0e7a14-8c3b-4f26-9a1e-2b6c4d8f0e37
+        format: uuid
+        type: string
+        x-nullable: true
+      card_last4:
+        description: ровно 4 цифры; при card_id должно совпадать с картой
+        example: "4242"
+        maxLength: 4
+        type: string
+        x-nullable: true
+      currency:
+        default: RUB
+        description: трёхбуквенный код
+        example: RUB
+        maxLength: 3
+        type: string
+      explanation:
+        example: Добавлена вручную
+        maxLength: 1000
+        type: string
+      first_seen_date:
+        description: по умолчанию - сегодня; не позже last_seen_date
+        example: "2025-12-03"
+        format: date
+        type: string
+        x-nullable: true
+      is_trial:
+        default: false
+        type: boolean
+      last_seen_date:
+        description: по умолчанию - сегодня
+        example: "2026-11-03"
+        format: date
+        type: string
+        x-nullable: true
+      merchant_name:
+        description: должно содержать буквы или цифры
+        example: Netflix
+        maxLength: 255
+        type: string
+      next_expected_date:
+        example: "2026-12-03"
+        format: date
+        type: string
+      previous_amount:
+        description: те же ограничения, что у amount
+        example: 599
+        type: number
+        x-nullable: true
+      state:
+        default: active
+        description: 'при слиянии с существующей подпиской игнорируется: всегда active'
+        enum:
+        - active
+        - hidden
+        - rejected
+        - pending
+        example: active
+        type: string
+      title:
+        example: Netflix Premium
+        maxLength: 255
+        type: string
+        x-nullable: true
+    required:
+    - amount
+    - cadence
+    - merchant_name
+    - next_expected_date
+    type: object
+  DeleteCardResult:
+    properties:
+      deleted_subscriptions:
+        description: сколько подписок этой карты удалено вместе с историей сумм
+        example: 3
+        type: integer
+    type: object
+  DeletePushTokenRequest:
+    properties:
+      token:
+        example: fcm-registration-token
+        maxLength: 4096
+        type: string
+        x-nullable: true
+    type: object
+  DetectionRun:
+    properties:
+      error:
+        description: есть только у failed
+        example: поиск прерван
+        type: string
+      finished_at:
+        description: null, пока поиск не завершён
+        example: "2026-11-23T10:42:19.000Z"
+        format: date-time
+        type: string
+        x-nullable: true
+      found:
+        description: сколько подписок найдено; не null только у done
+        example: 4
+        type: integer
+        x-nullable: true
+      run_id:
+        example: 7e9f0a1b-2c3d-4e5f-a6b7-c8d9e0f1a2b3
+        format: uuid
+        type: string
+      started_at:
+        example: "2026-11-23T10:42:11.000Z"
+        format: date-time
+        type: string
+      status:
+        enum:
+        - queued
+        - running
+        - done
+        - failed
+        example: running
+        type: string
+    type: object
+  ErrorBody:
+    properties:
+      code:
+        description: машинно-читаемый код ошибки
+        enum:
+        - VALIDATION_ERROR
+        - UNAUTHORIZED
+        - TOKEN_EXPIRED
+        - INVALID_CREDENTIALS
+        - INVALID_REFRESH_TOKEN
+        - SESSION_REVOKED
+        - SESSION_EXPIRED
+        - EMAIL_TAKEN
+        - FORBIDDEN
+        - NOT_FOUND
+        - CARD_NOT_FOUND
+        - TRANSACTION_NOT_FOUND
+        - SUBSCRIPTION_NOT_FOUND
+        - INVALID_STATE_TRANSITION
+        - SUBSCRIPTION_EXISTS
+        - CONFLICT
+        - FILE_TOO_LARGE
+        - UNSUPPORTED_FILE_TYPE
+        - METHOD_NOT_ALLOWED
+        - RATE_LIMITED
+        - SERVICE_BUSY
+        - INTERNAL
+        example: VALIDATION_ERROR
+        type: string
+      details:
+        additionalProperties:
+          type: string
+        description: 'для VALIDATION_ERROR: имя поля → сообщение; в остальных случаях
+          пустой объект'
+        type: object
+      message:
+        description: текст для пользователя
+        example: Ошибка валидации данных
+        type: string
+    type: object
+  ErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/ErrorBody'
+      meta:
+        $ref: '#/definitions/Meta'
+    type: object
+  GenerateCardsRequest:
+    properties:
+      count:
+        description: сколько карт создать; по умолчанию - случайно 2-3. Всего у пользователя
+          не больше 5 синтетических карт
+        example: 2
+        maximum: 5
+        minimum: 1
+        type: integer
+        x-nullable: true
+      seed:
+        description: 'seed генератора: с тем же seed результат воспроизводится'
+        example: 1764000000123
+        type: integer
+        x-nullable: true
+      user_id:
+        description: 'необязателен: пользователь берётся из токена'
+        format: uuid
+        type: string
+        x-nullable: true
+    type: object
+  GenerateCardsResult:
+    properties:
+      cards:
+        items:
+          $ref: '#/definitions/Card'
+        type: array
+      seed:
+        description: 'seed генерации: с ним можно воспроизвести содержимое'
+        example: 1764000000123
+        type: integer
+    type: object
+  GenerateHistoryRequest:
+    properties:
+      card_ids:
+        description: карты, по которым генерировать; пусто - все активные (при их
+          отсутствии создаются новые)
+        items:
+          format: uuid
+          type: string
+        type: array
+      from:
+        description: начало периода; указывается вместе с to
+        example: "2025-12-01"
+        format: date
+        type: string
+        x-nullable: true
+      months:
+        description: период, заканчивающийся сегодня; по умолчанию 12. Нельзя вместе
+          с from/to
+        example: 12
+        maximum: 36
+        minimum: 6
+        type: integer
+        x-nullable: true
+      scenarios:
+        description: алиасы групп или точные имена сценариев (GET /synthetic/scenarios);
+          пусто - случайный набор
+        example:
+        - monthly_sub
+        - trial
+        items:
+          type: string
+        type: array
+      seed:
+        description: seed генератора
+        example: 1764000000123
+        type: integer
+        x-nullable: true
+      to:
+        description: конец периода; не в будущем
+        example: "2026-11-30"
+        format: date
+        type: string
+        x-nullable: true
+      user_id:
+        description: 'необязателен: пользователь берётся из токена'
+        format: uuid
+        type: string
+        x-nullable: true
+    type: object
+  GenerateHistoryResult:
+    properties:
+      cards_created:
+        description: карты, созданные автоматически, если у пользователя не было активных
+        items:
+          $ref: '#/definitions/Card'
+        type: array
+      cards_used:
+        items:
+          format: uuid
+          type: string
+        type: array
+      from:
+        example: "2025-12-09"
+        format: date
+        type: string
+      scenarios:
+        items:
+          $ref: '#/definitions/SyntheticScenarioResult'
+        type: array
+      seed:
+        example: 1764000000123
+        type: integer
+      skipped:
+        description: сценарии, которые не удалось разместить (причина - в тексте)
+        items:
+          type: string
+        type: array
+      to:
+        example: "2026-12-09"
+        format: date
+        type: string
+      transactions_created:
+        example: 412
+        type: integer
+    type: object
+  GenerateSubscriptionRequest:
+    properties:
+      amount:
+        description: сумма списания
+        example: 799
+        type: number
+        x-nullable: true
+      cadence:
+        description: периодичность подписки
+        enum:
+        - weekly
+        - monthly
+        - yearly
+        example: monthly
+        type: string
+      card_id:
+        description: по умолчанию - карта по умолчанию, первая активная или новая
+          синтетическая
+        format: uuid
+        type: string
+        x-nullable: true
+      from:
+        description: начало периода; указывается вместе с to; по умолчанию - последние
+          12 месяцев (для yearly - 36)
+        example: "2025-12-01"
+        format: date
+        type: string
+        x-nullable: true
+      merchant_name:
+        description: свой получатель
+        example: Netflix
+        maxLength: 255
+        type: string
+        x-nullable: true
+      scenario:
+        description: алиас или точное имя сценария (GET /synthetic/scenarios)
+        example: monthly_sub
+        type: string
+      seed:
+        description: seed генератора
+        example: 1764000000123
+        type: integer
+        x-nullable: true
+      to:
+        description: конец периода; не в будущем
+        example: "2026-11-30"
+        format: date
+        type: string
+        x-nullable: true
+      user_id:
+        description: 'необязателен: пользователь берётся из токена'
+        format: uuid
+        type: string
+        x-nullable: true
+    type: object
+  GenerateSubscriptionResult:
+    properties:
+      card_id:
+        format: uuid
+        type: string
+      cards_created:
+        items:
+          $ref: '#/definitions/Card'
+        type: array
+      from:
+        example: "2025-12-09"
+        format: date
+        type: string
+      scenario:
+        $ref: '#/definitions/SyntheticScenarioResult'
+      seed:
+        example: 1764000000123
+        type: integer
+      to:
+        example: "2026-12-09"
+        format: date
+        type: string
+      transactions_created:
+        example: 12
+        type: integer
+    type: object
+  LinkCardResult:
+    properties:
+      card:
+        $ref: '#/definitions/Card'
+      detection:
+        allOf:
+        - $ref: '#/definitions/DetectionRun'
+        description: 'null, если поиск не удалось запустить: POST /detection/run'
+        x-nullable: true
+    type: object
+  LoginRequest:
+    properties:
+      email:
+        example: maria@example.com
+        format: email
+        maxLength: 254
+        type: string
+      password:
+        example: correct-horse-battery
+        format: password
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  Meta:
+    properties:
+      request_id:
+        description: то же значение приходит в заголовке X-Request-Id
+        example: b7e2c4a0-1f3d-4e5a-8c9b-0d1e2f3a4b5c
+        type: string
+    type: object
+  MonthHistory:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/MonthHistoryItem'
+        type: array
+      month:
+        description: ГГГГ-ММ
+        example: 2026-11
+        type: string
+      summary:
+        description: итоги отдельно по каждой валюте
+        items:
+          $ref: '#/definitions/MonthHistorySummary'
+        type: array
+    type: object
+  MonthHistoryItem:
+    properties:
+      amount:
+        example: 799
+        type: number
+      card_id:
+        example: 5d0e7a14-8c3b-4f26-9a1e-2b6c4d8f0e37
+        format: uuid
+        type: string
+        x-nullable: true
+      card_last4:
+        description: пустая строка, если карта неизвестна
+        example: "4242"
+        type: string
+      currency:
+        example: RUB
+        type: string
+      date:
+        example: "2026-11-03"
+        format: date
+        type: string
+      id:
+        description: id записи истории; null у overdue
+        example: a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d
+        format: uuid
+        type: string
+        x-nullable: true
+      kind:
+        description: charged - совершённое списание; overdue - ожидаемое, но не поступившее
+        enum:
+        - charged
+        - overdue
+        example: charged
+        type: string
+      merchant_icon:
+        example: https://cdn.example.com/icons/netflix.png
+        type: string
+      subscription_id:
+        example: e4b1c2d3-7a8f-4b90-a1c2-3d4e5f6a7b8c
+        format: uuid
+        type: string
+      title:
+        example: Netflix Premium
+        type: string
+    type: object
+  MonthHistorySummary:
+    properties:
+      currency:
+        example: RUB
+        type: string
+      overdue:
+        description: сумма просроченных (overdue)
+        example: 0
+        type: number
+      spent:
+        description: сумма совершённых списаний (charged)
+        example: 2398
+        type: number
+      upcoming:
+        description: ожидаемые списания до конца месяца (для прошедших месяцев - 0)
+        example: 799
+        type: number
+    type: object
+  NotificationSettings:
+    properties:
+      missed_charge:
+        description: пропущенное списание
+        example: true
+        type: boolean
+      new_finding:
+        description: новая найденная подписка
+        example: true
+        type: boolean
+      price_increase:
+        description: рост цены подписки
+        example: true
+        type: boolean
+      trial_ending:
+        description: окончание пробного периода
+        example: true
+        type: boolean
+      upcoming_charge:
+        description: скорое списание
+        example: false
+        type: boolean
+    type: object
+  NotificationSettingsRequest:
+    properties:
+      missed_charge:
+        description: пропущенное списание
+        example: true
+        type: boolean
+      new_finding:
+        description: новая найденная подписка
+        example: true
+        type: boolean
+      price_increase:
+        description: рост цены подписки
+        example: true
+        type: boolean
+      trial_ending:
+        description: окончание пробного периода
+        example: true
+        type: boolean
+      upcoming_charge:
+        description: скорое списание
+        example: false
+        type: boolean
+    required:
+    - missed_charge
+    - new_finding
+    - price_increase
+    - trial_ending
+    - upcoming_charge
+    type: object
+  PushTokenDeleted:
+    properties:
+      deleted:
+        example: true
+        type: boolean
+    type: object
+  PushTokenRegistered:
+    properties:
+      registered:
+        example: true
+        type: boolean
+    type: object
+  PushTokenRequest:
+    properties:
+      platform:
+        default: android
+        description: сейчас поддерживается только android
+        enum:
+        - android
+        example: android
+        maxLength: 20
+        type: string
+      token:
+        example: fcm-registration-token
+        maxLength: 4096
+        type: string
+    required:
+    - token
+    type: object
+  RefreshRequest:
+    properties:
+      refresh_token:
+        description: 'Можно не передавать, если включён режим cookie: токен берётся
+          из cookie __Host-refresh_token.'
+        example: q3Zk0d1xW8v...
+        type: string
+    type: object
+  RegisterRequest:
+    properties:
+      display_name:
+        example: Мария
+        maxLength: 100
+        type: string
+        x-nullable: true
+      email:
+        description: приводится к нижнему регистру
+        example: maria@example.com
+        format: email
+        maxLength: 254
+        type: string
+      password:
+        description: 8-128 символов, не из списка распространённых паролей
+        example: correct-horse-battery
+        format: password
+        maxLength: 128
+        minLength: 8
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  RunDetectionRequest:
+    properties:
+      card_id:
+        description: искать только подписки со списаниями с этой карты (своя активная
+          привязанная)
+        example: 5d0e7a14-8c3b-4f26-9a1e-2b6c4d8f0e37
+        format: uuid
+        type: string
+        x-nullable: true
+    type: object
+  Session:
+    properties:
+      created_at:
+        example: "2026-11-20T08:15:00Z"
+        format: date-time
+        type: string
+      current:
+        description: true - сессия, из которой сделан этот запрос
+        example: true
+        type: boolean
+      id:
+        example: 9c1d6f0a-2b7e-4a53-8f3c-5e1a7d4b2c68
+        format: uuid
+        type: string
+      ip:
+        example: 203.0.113.7
+        type: string
+      last_used_at:
+        example: "2026-11-23T10:42:11Z"
+        format: date-time
+        type: string
+      user_agent:
+        example: SubsApp/1.4 (Android 14)
+        type: string
+    type: object
+  StateActionRequest:
+    properties:
+      action:
+        enum:
+        - confirm
+        - hide
+        - reject
+        - restore
+        example: hide
+        type: string
+    required:
+    - action
+    type: object
+  Subscription:
+    properties:
+      amount:
+        description: типичная сумма списания, с точностью до копеек
+        example: 799
+        type: number
+      cadence:
+        enum:
+        - weekly
+        - monthly
+        - yearly
+        example: monthly
+        type: string
+      card_last4:
+        description: последние 4 цифры карты; пустая строка, если карта не указана
+        example: "4242"
+        type: string
+      confidence_score:
+        description: уверенность распознавания, 0..1
+        example: 0.95
+        maximum: 1
+        minimum: 0
+        type: number
+      currency:
+        example: RUB
+        type: string
+      explanation:
+        description: почему операция признана подпиской
+        example: Регулярные списания раз в месяц на одну и ту же сумму
+        type: string
+      first_seen_date:
+        example: "2025-12-03"
+        format: date
+        type: string
+      id:
+        example: e4b1c2d3-7a8f-4b90-a1c2-3d4e5f6a7b8c
+        format: uuid
+        type: string
+      is_manual:
+        description: подписка добавлена вручную
+        example: false
+        type: boolean
+      is_trial:
+        example: false
+        type: boolean
+      last_seen_date:
+        example: "2026-11-03"
+        format: date
+        type: string
+      merchant_icon:
+        example: https://cdn.example.com/icons/netflix.png
+        type: string
+      merchant_name:
+        example: Netflix
+        type: string
+      next_expected_date:
+        example: "2026-12-03"
+        format: date
+        type: string
+      previous_amount:
+        description: сумма до последнего изменения цены
+        example: 599
+        type: number
+      previous_state:
+        description: PreviousState — состояние до hide/reject (active | pending);
+          null у остальных.
+        enum:
+        - active
+        - pending
+        example: active
+        type: string
+        x-nullable: true
+      state:
+        description: |-
+          State — решение пользователя о подписке: pending - найдена, ждёт подтверждения; active - подтверждена
+          (или добавлена вручную); hidden - скрыта; rejected - отклонена («это не подписка»).
+        enum:
+        - active
+        - hidden
+        - rejected
+        - pending
+        example: active
+        type: string
+      status:
+        description: |-
+          Status — вычисляемый статус (в БД не хранится): skipped - ожидаемая дата списания прошла больше чем на 3 дня;
+          trial - пробный период; upcoming - до списания не больше 7 дней; paid - иначе.
+        enum:
+        - paid
+        - upcoming
+        - trial
+        - skipped
+        example: upcoming
+        type: string
+      title:
+        description: 'Title — название для показа: заданное пользователем, иначе равно
+          merchant_name; не пустое.'
+        example: Netflix Premium
+        type: string
+      user_id:
+        example: 3f2b8c1e-5a4d-4c0e-9d1a-7b6f2e8a9c10
+        format: uuid
+        type: string
+    type: object
+  SubscriptionWithHistory:
+    properties:
+      amount:
+        description: типичная сумма списания, с точностью до копеек
+        example: 799
+        type: number
+      cadence:
+        enum:
+        - weekly
+        - monthly
+        - yearly
+        example: monthly
+        type: string
+      card_last4:
+        description: последние 4 цифры карты; пустая строка, если карта не указана
+        example: "4242"
+        type: string
+      confidence_score:
+        description: уверенность распознавания, 0..1
+        example: 0.95
+        maximum: 1
+        minimum: 0
+        type: number
+      currency:
+        example: RUB
+        type: string
+      explanation:
+        description: почему операция признана подпиской
+        example: Регулярные списания раз в месяц на одну и ту же сумму
+        type: string
+      first_seen_date:
+        example: "2025-12-03"
+        format: date
+        type: string
+      history:
+        description: история списаний, новые записи - по дате charged_at
+        items:
+          $ref: '#/definitions/AmountHistoryEntry'
+        type: array
+      id:
+        example: e4b1c2d3-7a8f-4b90-a1c2-3d4e5f6a7b8c
+        format: uuid
+        type: string
+      is_manual:
+        description: подписка добавлена вручную
+        example: false
+        type: boolean
+      is_trial:
+        example: false
+        type: boolean
+      last_seen_date:
+        example: "2026-11-03"
+        format: date
+        type: string
+      merchant_icon:
+        example: https://cdn.example.com/icons/netflix.png
+        type: string
+      merchant_name:
+        example: Netflix
+        type: string
+      next_expected_date:
+        example: "2026-12-03"
+        format: date
+        type: string
+      previous_amount:
+        description: сумма до последнего изменения цены
+        example: 599
+        type: number
+      previous_state:
+        description: PreviousState — состояние до hide/reject (active | pending);
+          null у остальных.
+        enum:
+        - active
+        - pending
+        example: active
+        type: string
+        x-nullable: true
+      state:
+        description: |-
+          State — решение пользователя о подписке: pending - найдена, ждёт подтверждения; active - подтверждена
+          (или добавлена вручную); hidden - скрыта; rejected - отклонена («это не подписка»).
+        enum:
+        - active
+        - hidden
+        - rejected
+        - pending
+        example: active
+        type: string
+      status:
+        description: |-
+          Status — вычисляемый статус (в БД не хранится): skipped - ожидаемая дата списания прошла больше чем на 3 дня;
+          trial - пробный период; upcoming - до списания не больше 7 дней; paid - иначе.
+        enum:
+        - paid
+        - upcoming
+        - trial
+        - skipped
+        example: upcoming
+        type: string
+      title:
+        description: 'Title — название для показа: заданное пользователем, иначе равно
+          merchant_name; не пустое.'
+        example: Netflix Premium
+        type: string
+      user_id:
+        example: 3f2b8c1e-5a4d-4c0e-9d1a-7b6f2e8a9c10
+        format: uuid
+        type: string
+    type: object
+  SuccessEnvelope:
+    properties:
+      data:
+        description: полезная нагрузка; тип зависит от эндпоинта
+      meta:
+        $ref: '#/definitions/Meta'
+    type: object
+  SyntheticResetResult:
+    properties:
+      deleted_cards:
+        example: 2
+        type: integer
+      deleted_transactions:
+        example: 412
+        type: integer
+    type: object
+  SyntheticScenarioInfo:
+    properties:
+      cadence:
+        description: только у сценариев-подписок
+        example: monthly
+        type: string
+      description:
+        type: string
+      kind:
+        example: MONTHLY_FIXED
+        type: string
+      subscription:
+        description: true - сценарий должен распознаваться как подписка
+        example: true
+        type: boolean
+    type: object
+  SyntheticScenarioResult:
+    properties:
+      card_id:
+        format: uuid
+        type: string
+      description:
+        type: string
+      events:
+        items:
+          $ref: '#/definitions/SyntheticTruthEvent'
+        type: array
+      merchant:
+        example: Netflix
+        type: string
+      scenario:
+        example: MONTHLY_FIXED
+        type: string
+      subscription:
+        $ref: '#/definitions/SyntheticSubscriptionTruth'
+      transactions:
+        description: сколько операций создано
+        example: 12
+        type: integer
+      trial:
+        $ref: '#/definitions/SyntheticTrialTruth'
+    type: object
+  SyntheticScenarios:
+    properties:
+      aliases:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        description: Алиас группы -> точные имена сценариев (monthly_sub, weekly_sub,
+          yearly_sub, trial, utility, rent, ...).
+        type: object
+      scenarios:
+        items:
+          $ref: '#/definitions/SyntheticScenarioInfo'
+        type: array
+    type: object
+  SyntheticSubscriptionTruth:
+    properties:
+      amount:
+        description: типичная (начальная) сумма
+        example: "799.00"
+        type: string
+      cadence:
+        enum:
+        - weekly
+        - monthly
+        - yearly
+        example: monthly
+        type: string
+      expected:
+        example: true
+        type: boolean
+      first_charge_date:
+        example: "2025-12-03"
+        format: date
+        type: string
+      last_charge_date:
+        example: "2026-11-03"
+        format: date
+        type: string
+      payments:
+        example: 12
+        type: integer
+    type: object
+  SyntheticTrialTruth:
+    properties:
+      active:
+        type: boolean
+      charge_amount:
+        example: "1.00"
+        type: string
+      charge_transaction_id:
+        format: uuid
+        type: string
+      days_to_paid_start_at_dataset_end:
+        type: integer
+      detected:
+        type: boolean
+      duration_days:
+        example: 7
+        type: integer
+      expected_paid_start_date:
+        format: date
+        type: string
+      outcome:
+        enum:
+        - converted
+        - cancelled
+        - active
+        - not_a_trial
+        example: converted
+        type: string
+      refund_transaction_id:
+        format: uuid
+        type: string
+      refunded:
+        type: boolean
+      start_date:
+        format: date
+        type: string
+    type: object
+  SyntheticTruthEvent:
+    properties:
+      date:
+        example: "2026-05-03"
+        format: date
+        type: string
+      from_amount:
+        example: "599.00"
+        type: string
+      related_transaction_id:
+        description: для refund - исходное списание, для failed_charge - повторная
+          попытка
+        format: uuid
+        type: string
+      to_amount:
+        example: "799.00"
+        type: string
+      transaction_id:
+        format: uuid
+        type: string
+      type:
+        enum:
+        - price_change
+        - missed_payment
+        - failed_charge
+        - refund
+        example: price_change
+        type: string
+    type: object
+  Tokens:
+    properties:
+      access_token:
+        description: 'короткоживущий JWT для заголовка Authorization: Bearer'
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        type: string
+      expires_in:
+        description: время жизни access-токена, секунды
+        example: 900
+        type: integer
+      refresh_expires_in:
+        description: время жизни refresh-токена, секунды
+        example: 2592000
+        type: integer
+      refresh_token:
+        description: одноразовый refresh-токен (ротируется при каждом /auth/refresh)
+        example: q3Zk0d1xW8v...
+        type: string
+      token_type:
+        enum:
+        - Bearer
+        example: Bearer
+        type: string
+      user:
+        $ref: '#/definitions/User'
+    type: object
+  Transaction:
+    properties:
+      amount:
+        description: всегда с двумя знаками после запятой
+        example: 799
+        type: number
+      card_id:
+        example: 5d0e7a14-8c3b-4f26-9a1e-2b6c4d8f0e37
+        format: uuid
+        type: string
+      category:
+        example: entertainment
+        type: string
+        x-nullable: true
+      created_at:
+        example: "2026-11-03T04:00:00Z"
+        format: date-time
+        type: string
+      currency:
+        example: RUB
+        type: string
+      id:
+        example: c1a8e3f7-6b2d-4d90-b4c5-0e9f1a2b3c4d
+        format: uuid
+        type: string
+      is_synthetic:
+        description: true - создана генератором тестовых данных
+        example: false
+        type: boolean
+      merchant_name:
+        example: Netflix
+        type: string
+      status:
+        enum:
+        - COMPLETED
+        - FAILED
+        example: COMPLETED
+        type: string
+      transaction_date:
+        example: "2026-11-03"
+        format: date
+        type: string
+      transaction_type:
+        description: DEBIT - списание, CREDIT - зачисление
+        enum:
+        - DEBIT
+        - CREDIT
+        example: DEBIT
+        type: string
+    type: object
+  UpdateCardRequest:
+    properties:
+      card_name:
+        example: Накопительная
+        maxLength: 100
+        type: string
+        x-nullable: true
+      card_type:
+        enum:
+        - debit
+        - credit
+        - prepaid
+        example: credit
+        type: string
+        x-nullable: true
+      is_active:
+        example: true
+        type: boolean
+        x-nullable: true
+    type: object
+  UpdateProfileRequest:
+    properties:
+      display_name:
+        description: 'Поле обязательно: строка до 100 символов (пробелы по краям обрезаются);
+          null или "" удаляют имя.'
+        example: Мария
+        maxLength: 100
+        type: string
+        x-nullable: true
+    type: object
+  UpdateSubscriptionRequest:
+    properties:
+      amount:
+        description: '> 0, не более 2 знаков; старая сумма уйдёт в previous_amount'
+        example: 899
+        type: number
+        x-nullable: true
+      cadence:
+        enum:
+        - weekly
+        - monthly
+        - yearly
+        example: yearly
+        type: string
+        x-nullable: true
+      card_id:
+        description: своя привязанная карта
+        example: 5d0e7a14-8c3b-4f26-9a1e-2b6c4d8f0e37
+        format: uuid
+        type: string
+        x-nullable: true
+      explanation:
+        example: Семейный тариф
+        maxLength: 1000
+        type: string
+        x-nullable: true
+      is_trial:
+        example: false
+        type: boolean
+        x-nullable: true
+      next_expected_date:
+        example: "2026-12-03"
+        format: date
+        type: string
+        x-nullable: true
+      title:
+        description: не может быть пустым
+        example: Netflix Premium
+        maxLength: 255
+        type: string
+        x-nullable: true
+    type: object
+  User:
+    properties:
+      avatar_updated_at:
+        example: "2026-11-23T11:00:00Z"
+        format: date-time
+        type: string
+        x-nullable: true
+      avatar_url:
+        example: https://cdn.example.com/avatars/3f2b.jpg?v=1764000000
+        type: string
+        x-nullable: true
+      created_at:
+        example: "2026-11-01T09:30:00Z"
+        format: date-time
+        type: string
+      display_name:
+        example: Мария
+        type: string
+        x-nullable: true
+      email:
+        example: maria@example.com
+        format: email
+        type: string
+      id:
+        example: 3f2b8c1e-5a4d-4c0e-9d1a-7b6f2e8a9c10
+        format: uuid
+        type: string
+    type: object
+info:
+  contact: {}
+  description: |-
+    REST API сервиса поиска и учёта регулярных подписок по операциям по картам.
+
+    **Формат ответов.** Успех: `{"data": ..., "meta": {"request_id": "..."}}`. Ошибка: `{"error": {"code": "...", "message": "...", "details": {...}}, "meta": {...}}`.
+    Для VALIDATION_ERROR в `error.details` лежат пары «поле → сообщение». Идентификатор запроса дублируется в заголовке `X-Request-Id`.
+
+    **Авторизация.** Все методы, кроме `/auth/register`, `/auth/login` и `/auth/refresh`, требуют заголовок `Authorization: Bearer <access_token>`.
+    Пользователь определяется только по токену. Access-токен короткоживущий; обновление - `POST /auth/refresh` (refresh-токен одноразовый, при каждом обновлении выдаётся новая пара).
+
+    **Форматы данных.** Даты - `ГГГГ-ММ-ДД`, время - RFC 3339 (UTC), идентификаторы - UUID. Суммы - числа с точностью до копеек. Номер карты хранится и передаётся только как последние 4 цифры.
+
+    **Ограничения частоты.** При превышении лимита возвращается 429 RATE_LIMITED, при перегрузке сервиса - 503 SERVICE_BUSY; в обоих случаях есть заголовок `Retry-After` (секунды).
+  title: Subscriptions Analyze API
+  version: "1.0"
+paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Любая ошибка учётных данных (неизвестный email или неверный пароль) даёт одинаковый ответ INVALID_CREDENTIALS.
+        Лимит: 20 запросов за 15 минут с одного IP.
+      parameters:
+      - description: Учётные данные
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            Set-Cookie:
+              description: __Host-refresh_token (HttpOnly; Secure; SameSite=Strict)
+                - только если на сервере включён режим cookie
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Tokens'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: INVALID_CREDENTIALS - неверный email или пароль
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: RATE_LIMITED - превышен лимит запросов
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: SERVICE_BUSY - сервис перегружен, повторите через Retry-After
+            секунд
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Вход по email и паролю
+      tags:
+      - Auth
+  /auth/logout:
+    post:
+      description: Отзывает текущую сессию (идемпотентно) и очищает cookie с refresh-токеном.
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Сессия отозвана
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Выход из текущей сессии
+      tags:
+      - Auth
+  /auth/logout-all:
+    post:
+      description: Отзывает все сессии пользователя и очищает cookie с refresh-токеном.
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Все сессии отозваны
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Выход из всех сессий
+      tags:
+      - Auth
+  /auth/me:
+    get:
+      description: То же, что GET /users/me.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/User'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Текущий пользователь (алиас)
+      tags:
+      - Auth
+  /auth/password/change:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Меняет пароль и отзывает все остальные сессии пользователя (текущая остаётся).
+        Неверный текущий пароль возвращается как VALIDATION_ERROR с details.current_password.
+      parameters:
+      - description: Текущий и новый пароль
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ChangePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Пароль изменён
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: SERVICE_BUSY - сервис перегружен, повторите через Retry-After
+            секунд
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Смена пароля
+      tags:
+      - Auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Принимает refresh-токен в теле запроса либо (в режиме cookie) из cookie __Host-refresh_token, если в теле его нет.
+        Refresh-токен одноразовый: в ответе приходит новая пара, старый токен перестаёт работать.
+        Повторное использование уже обменянного токена отзывает всю цепочку сессии.
+        Лимит: 60 запросов в минуту с одного IP.
+      parameters:
+      - description: Тело можно не передавать, если токен лежит в cookie
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            Set-Cookie:
+              description: __Host-refresh_token (HttpOnly; Secure; SameSite=Strict)
+                - только если на сервере включён режим cookie
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Tokens'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: INVALID_REFRESH_TOKEN, SESSION_REVOKED, SESSION_EXPIRED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: RATE_LIMITED - превышен лимит запросов
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Обновление пары токенов (ротация refresh)
+      tags:
+      - Auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Создаёт аккаунт и сразу выдаёт пару токенов (access + refresh).
+        Email приводится к нижнему регистру. Пароль: 8-128 символов, слишком распространённые пароли отклоняются.
+        Лимит: 5 запросов в час с одного IP.
+      parameters:
+      - description: Данные регистрации
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            Set-Cookie:
+              description: __Host-refresh_token (HttpOnly; Secure; SameSite=Strict)
+                - только если на сервере включён режим cookie
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Tokens'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: EMAIL_TAKEN - email уже зарегистрирован
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: RATE_LIMITED - превышен лимит запросов
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: SERVICE_BUSY - сервис перегружен, повторите через Retry-After
+            секунд
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Регистрация по email и паролю
+      tags:
+      - Auth
+  /auth/sessions:
+    get:
+      description: Сессии пользователя; у той, из которой сделан запрос, current =
+        true.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/Session'
+                  type: array
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Список активных сессий
+      tags:
+      - Auth
+  /auth/sessions/{id}:
+    delete:
+      description: Отзывает сессию пользователя по ID. Чужая, несуществующая сессия
+        или некорректный ID - 404.
+      parameters:
+      - description: ID сессии
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Сессия отозвана
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: NOT_FOUND - сессия не найдена
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Завершить сессию
+      tags:
+      - Auth
+  /cards:
+    get:
+      description: Возвращает привязанные карты пользователя (is_linked = true). По
+        умолчанию деактивированные карты скрыты.
+      parameters:
+      - default: false
+        description: Включить деактивированные карты
+        in: query
+        name: include_inactive
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/Card'
+                  type: array
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Список привязанных карт
+      tags:
+      - Cards
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Принимает только последние 4 цифры номера. Карта создаётся привязанной (is_linked = true) и несинтетической.
+        Первая активная карта пользователя автоматически становится картой по умолчанию. Лимит - 20 карт на пользователя.
+      parameters:
+      - description: Данные карты
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateCardRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Card'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: CONFLICT - конфликт данных, повторите запрос
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Добавить карту вручную
+      tags:
+      - Cards
+  /cards/{id}:
+    delete:
+      description: |-
+        Деактивирует и отвязывает карту, удаляет все подписки этой карты вместе с историей сумм. Операции (транзакции) карты сохраняются.
+        В ответе - число удалённых подписок.
+      parameters:
+      - description: ID карты
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/DeleteCardResult'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - карта не найдена (в том числе чужая или некорректный
+            ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Удалить (отвязать) карту
+      tags:
+      - Cards
+    get:
+      parameters:
+      - description: ID карты
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Card'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - карта не найдена (в том числе чужая или некорректный
+            ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Получить карту
+      tags:
+      - Cards
+    patch:
+      consumes:
+      - application/json
+      description: 'Частичное обновление: можно менять card_name, card_type и is_active.
+        Нужно передать хотя бы одно поле (иначе VALIDATION_ERROR с details.body).'
+      parameters:
+      - description: ID карты
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Изменяемые поля
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateCardRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Card'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - карта не найдена (в том числе чужая или некорректный
+            ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: CONFLICT - конфликт данных, повторите запрос
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Изменить карту
+      tags:
+      - Cards
+  /cards/{id}/default:
+    patch:
+      description: Подходит только активная привязанная карта; иначе 404 CARD_NOT_FOUND.
+        У прежней карты по умолчанию флаг снимается.
+      parameters:
+      - description: ID карты
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Card'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - карта не найдена (в том числе чужая или некорректный
+            ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: CONFLICT - конфликт данных, повторите запрос
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Сделать карту картой по умолчанию
+      tags:
+      - Cards
+  /cards/{id}/link:
+    post:
+      description: |-
+        Привязывает доступную карту. Если у пользователя нет карты по умолчанию, привязанная становится ею.
+        После привязки автоматически запускается поиск подписок по карте (без лимита «раз в минуту»).
+        Если поиск запустить не удалось, привязка всё равно сохраняется, а detection = null: запустите поиск через POST /detection/run.
+      parameters:
+      - description: ID карты
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/LinkCardResult'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - карта не найдена (в том числе чужая или некорректный
+            ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: CONFLICT - конфликт данных, повторите запрос
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Привязать карту и запустить поиск подписок
+      tags:
+      - Cards
+  /cards/available:
+    get:
+      description: Карты пользователя, которые ещё не привязаны (is_linked = false).
+        Привязать - POST /cards/{id}/link.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/Card'
+                  type: array
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Карты, доступные для привязки
+      tags:
+      - Cards
+  /detection/run:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Запускает асинхронный поиск подписок по операциям пользователя. Прогресс - GET /detection/status.
+        202 - создан новый запуск; 200 - у пользователя уже идёт поиск, возвращается он.
+        Новый запуск не чаще раза в минуту (иначе 429). Тело запроса необязательно: без card_id поиск идёт по всем картам.
+      parameters:
+      - description: Необязательный фильтр по карте
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/RunDetectionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Поиск уже выполняется - возвращён текущий запуск
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/DetectionRun'
+              type: object
+        "202":
+          description: Создан новый запуск
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/DetectionRun'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - карта не найдена, чужая, неактивная или не
+            привязана
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: RATE_LIMITED - с прошлого запуска прошло меньше минуты
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: SERVICE_BUSY - очередь поиска переполнена
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Запустить поиск подписок
+      tags:
+      - Detection
+  /detection/status:
+    get:
+      description: Последний запуск поиска пользователя. Если запусков ещё не было,
+        data = null.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: data = null, если запусков не было
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/DetectionRun'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Статус последнего поиска
+      tags:
+      - Detection
+  /devices/push-token:
+    delete:
+      consumes:
+      - application/json
+      description: 'Токен можно передать в теле запроса {"token": ...} или в query
+        ?token=. Без токена отвязываются все токены, зарегистрированные из текущей
+        сессии (клиенту не нужно хранить токен).'
+      parameters:
+      - description: FCM-токен (альтернатива полю token в теле)
+        in: query
+        name: token
+        type: string
+      - description: Необязательное тело с токеном
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/DeletePushTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/PushTokenDeleted'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Отвязать FCM-токен устройства
+      tags:
+      - Devices
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Регистрирует FCM-токен текущего экземпляра приложения; привязывается к текущей сессии. Идемпотентно.
+        Поддерживаемая платформа: android (по умолчанию).
+      parameters:
+      - description: FCM-токен
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PushTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/PushTokenRegistered'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Зарегистрировать FCM-токен устройства
+      tags:
+      - Devices
+  /history:
+    get:
+      description: |-
+        Операции активных подписок за месяц для главного экрана: совершённые списания (kind = charged) и просроченные ожидаемые (kind = overdue), плюс итоги по валютам.
+        Будущие списания клиент берёт из next_expected_date подписок. Месяц дальше чем на 12 месяцев вперёд от текущего - VALIDATION_ERROR.
+      parameters:
+      - description: Месяц в формате ГГГГ-ММ, например 2026-11
+        in: query
+        name: month
+        required: true
+        type: string
+      - description: Только операции этой привязанной карты
+        format: uuid
+        in: query
+        name: card_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/MonthHistory'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - ошибка валидации; в error.details поле →
+            сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - карта не найдена, чужая или не привязана
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: История списаний за месяц
+      tags:
+      - History
+  /notifications/settings:
+    get:
+      description: Какие типы уведомлений включены. Пока настройки не сохранялись,
+        все типы включены.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/NotificationSettings'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Настройки push-уведомлений
+      tags:
+      - Notifications
+    put:
+      consumes:
+      - application/json
+      description: 'Полная замена настроек: все пять полей обязательны (отсутствующее
+        поле - VALIDATION_ERROR, а не false).'
+      parameters:
+      - description: Настройки
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NotificationSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/NotificationSettings'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Сохранить настройки push-уведомлений
+      tags:
+      - Notifications
+  /subscriptions:
+    get:
+      description: |-
+        Подписки пользователя с вычисляемым статусом. Сортировка: по ближайшей ожидаемой дате списания, затем по убыванию уверенности.
+        Общее число записей не возвращается.
+      parameters:
+      - collectionFormat: csv
+        description: Фильтр по состоянию (можно несколько через запятую). Без параметра
+          - подписки во всех состояниях
+        in: query
+        items:
+          enum:
+          - active
+          - hidden
+          - rejected
+          - pending
+          type: string
+        name: state
+        type: array
+      - description: Фильтр по периодичности
+        enum:
+        - weekly
+        - monthly
+        - yearly
+        in: query
+        name: cadence
+        type: string
+      - description: Только подписки этой карты
+        format: uuid
+        in: query
+        name: card_id
+        type: string
+      - description: Минимальная уверенность распознавания
+        in: query
+        maximum: 1
+        minimum: 0
+        name: min_confidence
+        type: number
+      - default: 50
+        description: Размер страницы
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Смещение
+        in: query
+        maximum: 1000000
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/Subscription'
+                  type: array
+              type: object
+        "400":
+          description: VALIDATION_ERROR - ошибка валидации; в error.details поле →
+            сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Список подписок
+      tags:
+      - Subscriptions
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Создаёт подписку с is_manual = true; без state она сразу active.
+        Слияние: если у пользователя уже есть подписка с тем же получателем (регистр, пробелы, пунктуация и суффиксы вроде .COM не важны) и той же периодичностью, новая не создаётся: существующая обновляется данными запроса, получает state = active и is_manual = true, и возвращается она же с кодом 200.
+        В историю суммы пишется запись source = manual на last_seen_date (по умолчанию - сегодня).
+      parameters:
+      - description: Данные подписки
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateSubscriptionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Запрос слит с существующей подпиской (тот же id)
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "201":
+          description: Создана новая подписка
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - указанная карта не найдена
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: SUBSCRIPTION_EXISTS - подписка на этого получателя с такой
+            периодичностью уже есть
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Добавить подписку вручную
+      tags:
+      - Subscriptions
+  /subscriptions/{id}:
+    delete:
+      description: Удаляет подписку вместе с историей списаний.
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Подписка удалена
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: SUBSCRIPTION_NOT_FOUND - подписка не найдена (в том числе чужая
+            или некорректный ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Удалить подписку
+      tags:
+      - Subscriptions
+    get:
+      description: С параметром include=history в ответ добавляется поле history за
+        последние months месяцев (по умолчанию 12).
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Добавить историю списаний
+        enum:
+        - history
+        in: query
+        name: include
+        type: string
+      - default: 12
+        description: Глубина истории в месяцах (только вместе с include=history)
+        in: query
+        maximum: 120
+        minimum: 1
+        name: months
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Если include=history; без него в data лежит обычный объект
+            Subscription
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/SubscriptionWithHistory'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - ошибка валидации; в error.details поле →
+            сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: SUBSCRIPTION_NOT_FOUND - подписка не найдена (в том числе чужая
+            или некорректный ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Получить подписку
+      tags:
+      - Subscriptions
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Частичное обновление: все поля необязательны, но нужно передать хотя бы одно (иначе VALIDATION_ERROR с details.body).
+        Состояние (state) этим методом не меняется - используйте /confirm, /hide, /reject, /restore или /state.
+        При изменении amount старая сумма записывается в previous_amount, а в историю добавляется запись source = corrected на сегодняшнюю дату.
+        Смена cadence на ту, что уже есть у подписки на этого получателя, даёт 409 SUBSCRIPTION_EXISTS.
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Изменяемые поля
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateSubscriptionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - указанная карта не найдена
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: SUBSCRIPTION_EXISTS - подписка на этого получателя с такой
+            периодичностью уже есть
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Изменить подписку
+      tags:
+      - Subscriptions
+  /subscriptions/{id}/confirm:
+    post:
+      description: |-
+        Переход состояния pending → active. Тело запроса не нужно.
+        То же действие одним вызовом: POST /subscriptions/{id}/state {"action":"confirm"}.
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: SUBSCRIPTION_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: INVALID_STATE_TRANSITION - действие недоступно из текущего
+            state
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Подтвердить найденную подписку
+      tags:
+      - Subscriptions
+  /subscriptions/{id}/hide:
+    post:
+      description: |-
+        Переход состояния active → hidden (previous_state = active). Тело запроса не нужно.
+        То же действие одним вызовом: POST /subscriptions/{id}/state {"action":"hide"}.
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: SUBSCRIPTION_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: INVALID_STATE_TRANSITION - действие недоступно из текущего
+            state
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Скрыть подписку
+      tags:
+      - Subscriptions
+  /subscriptions/{id}/history:
+    get:
+      description: Записи об изменении суммы и списаниях. Границы периода по дате
+        списания включительные и необязательные.
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Начало периода, ГГГГ-ММ-ДД
+        format: date
+        in: query
+        name: from
+        type: string
+      - description: Конец периода, ГГГГ-ММ-ДД
+        format: date
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/AmountHistoryEntry'
+                  type: array
+              type: object
+        "400":
+          description: VALIDATION_ERROR - ошибка валидации; в error.details поле →
+            сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: SUBSCRIPTION_NOT_FOUND - подписка не найдена (в том числе чужая
+            или некорректный ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: История списаний подписки
+      tags:
+      - Subscriptions
+  /subscriptions/{id}/reject:
+    post:
+      description: |-
+        Переход состояния pending | active → rejected (previous_state = прежнее состояние). Тело запроса не нужно.
+        То же действие одним вызовом: POST /subscriptions/{id}/state {"action":"reject"}.
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: SUBSCRIPTION_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: INVALID_STATE_TRANSITION - действие недоступно из текущего
+            state
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Отклонить подписку («это не подписка»)
+      tags:
+      - Subscriptions
+  /subscriptions/{id}/restore:
+    post:
+      description: |-
+        Переход состояния hidden | rejected → previous_state (по умолчанию active), previous_state очищается. Тело запроса не нужно.
+        То же действие одним вызовом: POST /subscriptions/{id}/state {"action":"restore"}.
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: SUBSCRIPTION_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: INVALID_STATE_TRANSITION - действие недоступно из текущего
+            state
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Вернуть скрытую или отклонённую подписку
+      tags:
+      - Subscriptions
+  /subscriptions/{id}/state:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        То же, что отдельные методы /confirm, /hide, /reject, /restore, но одним вызовом.
+        Допустимые переходы: confirm: pending → active; hide: active → hidden; reject: pending | active → rejected; restore: hidden | rejected → прежнее состояние (по умолчанию active).
+        Недопустимое действие из текущего состояния - 409 INVALID_STATE_TRANSITION.
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Действие
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StateActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/Subscription'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: SUBSCRIPTION_NOT_FOUND - подписка не найдена (в том числе чужая
+            или некорректный ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: INVALID_STATE_TRANSITION - действие недоступно из текущего
+            state
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Изменить состояние подписки
+      tags:
+      - Subscriptions
+  /subscriptions/{id}/transactions:
+    get:
+      parameters:
+      - description: ID подписки
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/Transaction'
+                  type: array
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: SUBSCRIPTION_NOT_FOUND - подписка не найдена (в том числе чужая
+            или некорректный ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Операции, из которых собрана подписка
+      tags:
+      - Subscriptions
+  /subscriptions/with-history:
+    get:
+      description: Те же фильтры и сортировка, что у GET /subscriptions, но в каждую
+        подписку вложено поле history.
+      parameters:
+      - collectionFormat: csv
+        description: Фильтр по состоянию (можно несколько через запятую). Без параметра
+          - подписки во всех состояниях
+        in: query
+        items:
+          enum:
+          - active
+          - hidden
+          - rejected
+          - pending
+          type: string
+        name: state
+        type: array
+      - description: Фильтр по периодичности
+        enum:
+        - weekly
+        - monthly
+        - yearly
+        in: query
+        name: cadence
+        type: string
+      - description: Только подписки этой карты
+        format: uuid
+        in: query
+        name: card_id
+        type: string
+      - description: Минимальная уверенность распознавания
+        in: query
+        maximum: 1
+        minimum: 0
+        name: min_confidence
+        type: number
+      - default: 50
+        description: Размер страницы
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Смещение
+        in: query
+        maximum: 1000000
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/SubscriptionWithHistory'
+                  type: array
+              type: object
+        "400":
+          description: VALIDATION_ERROR - ошибка валидации; в error.details поле →
+            сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Список подписок вместе с историей списаний
+      tags:
+      - Subscriptions
+  /synthetic/generate-cards:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Создаёт тестовые карты (is_synthetic = true). Всего у пользователя может быть не больше 5 синтетических карт.
+        Поле user_id в теле необязательно и нужно только для совместимости: пользователь всегда берётся из токена; свой id игнорируется, чужой - 403.
+        Лимит: 10 запросов в час на пользователя (общий для трёх методов generate-*).
+        Тело запроса необязательно.
+      parameters:
+      - description: Параметры генерации
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/GenerateCardsRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/GenerateCardsResult'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: FORBIDDEN - в user_id передан чужой id (генерировать данные
+            можно только для себя)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: RATE_LIMITED - превышен лимит генерации
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Сгенерировать синтетические карты
+      tags:
+      - Synthetic
+  /synthetic/generate-history:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Создаёт синтетические операции по сценариям (подписки разной периодичности, пробные периоды, разовые платежи и т. д.) для всех активных карт пользователя либо для card_ids.
+        Период задаётся либо months (6-36, по умолчанию 12), либо парой from/to; одновременно нельзя. Конец периода не может быть в будущем.
+        В ответе - «эталон»: какие сценарии созданы и какой результат должен дать поиск подписок. Сценарии, которые не удалось разместить, перечислены в skipped.
+        Поле user_id в теле необязательно и нужно только для совместимости: пользователь всегда берётся из токена; свой id игнорируется, чужой - 403.
+        Лимит: 10 запросов в час на пользователя (общий для трёх методов generate-*).
+        Тело запроса необязательно.
+      parameters:
+      - description: Параметры генерации
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/GenerateHistoryRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/GenerateHistoryResult'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: FORBIDDEN - в user_id передан чужой id (генерировать данные
+            можно только для себя)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - одна из card_ids не найдена
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: RATE_LIMITED - превышен лимит генерации
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Сгенерировать историю операций
+      tags:
+      - Synthetic
+  /synthetic/generate-subscription:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Создаёт историю операций одной подписки по сценарию или периодичности, с нужным получателем, суммой и диапазоном дат.
+        Если период не задан, берутся последние 12 месяцев (для yearly - 36). Конец периода не может быть в будущем.
+        Поле user_id в теле необязательно и нужно только для совместимости: пользователь всегда берётся из токена; свой id игнорируется, чужой - 403.
+        Лимит: 10 запросов в час на пользователя (общий для трёх методов generate-*).
+      parameters:
+      - description: Параметры подписки
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/GenerateSubscriptionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/GenerateSubscriptionResult'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: FORBIDDEN - в user_id передан чужой id (генерировать данные
+            можно только для себя)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: CARD_NOT_FOUND - карта не найдена
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: RATE_LIMITED - превышен лимит генерации
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Сгенерировать одну подписку
+      tags:
+      - Synthetic
+  /synthetic/reset:
+    delete:
+      description: Удаляет синтетические операции и синтетические карты (без операций)
+        пользователя. Данные, добавленные вручную (is_synthetic = false), не затрагиваются.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/SyntheticResetResult'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Удалить синтетические данные
+      tags:
+      - Synthetic
+  /synthetic/scenarios:
+    get:
+      description: Алиасы групп сценариев и все точные имена сценариев; используются
+        в поле scenarios методов generate-history и generate-subscription.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/SyntheticScenarios'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Справочник сценариев генерации
+      tags:
+      - Synthetic
+  /transactions:
+    get:
+      description: |-
+        Операции пользователя, новые сначала (по дате операции, затем по времени создания).
+        Фильтры: карта и период (границы включительно). Если from позже to - VALIDATION_ERROR.
+        Пагинация limit/offset; общее число записей не возвращается.
+      parameters:
+      - description: Только операции этой карты
+        format: uuid
+        in: query
+        name: card_id
+        type: string
+      - description: Начало периода, ГГГГ-ММ-ДД
+        format: date
+        in: query
+        name: from
+        type: string
+      - description: Конец периода, ГГГГ-ММ-ДД
+        format: date
+        in: query
+        name: to
+        type: string
+      - default: 50
+        description: Размер страницы
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Смещение
+        in: query
+        maximum: 1000000
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/Transaction'
+                  type: array
+              type: object
+        "400":
+          description: VALIDATION_ERROR - ошибка валидации; в error.details поле →
+            сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Список операций
+      tags:
+      - Transactions
+  /transactions/{id}:
+    delete:
+      parameters:
+      - description: ID операции
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Операция удалена
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: TRANSACTION_NOT_FOUND - операция не найдена (в том числе чужая
+            или некорректный ID)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Удалить операцию
+      tags:
+      - Transactions
+  /users/me:
+    get:
+      description: 'Алиас: GET /auth/me.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/User'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Профиль текущего пользователя
+      tags:
+      - Users
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Поле display_name обязательно: строка до 100 символов (пробелы по краям обрезаются); null или пустая строка удаляют имя.
+        Ответ - обновлённый профиль (как GET /users/me).
+      parameters:
+      - description: Новое имя
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/User'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - некорректный JSON или ошибка валидации;
+            в error.details поле → сообщение
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Изменить имя профиля
+      tags:
+      - Users
+  /users/me/avatar:
+    delete:
+      description: 'Идемпотентно. Ответ - профиль с avatar_url: null.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/User'
+              type: object
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Удалить аватар
+      tags:
+      - Users
+    put:
+      consumes:
+      - multipart/form-data
+      description: |-
+        multipart/form-data с одним полем file: JPEG, PNG или WebP до 2 МБ. Тип определяется по содержимому файла, а не по имени и Content-Type.
+        Ответ - профиль с новым avatar_url (к адресу добавлен параметр ?v=<время обновления> для сброса кэша).
+        Лимит: 20 запросов в час на пользователя.
+      parameters:
+      - description: Изображение (JPEG, PNG или WebP, до 2 МБ)
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessEnvelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/User'
+              type: object
+        "400":
+          description: VALIDATION_ERROR - нет поля file или некорректный multipart
+            (details.file)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "413":
+          description: FILE_TOO_LARGE - файл больше 2 МБ
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "415":
+          description: UNSUPPORTED_FILE_TYPE - допустимы JPEG, PNG и WebP
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: RATE_LIMITED - превышен лимит запросов
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: INTERNAL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: SERVICE_BUSY - сервис перегружен, повторите через Retry-After
+            секунд
+          headers:
+            Retry-After:
+              description: Секунд до следующей попытки
+              type: integer
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Загрузить аватар
+      tags:
+      - Users
+produces:
+- application/json
+schemes:
+- https
+- http
+securityDefinitions:
+  BearerAuth:
+    description: Access-токен в формате `Bearer <access_token>`.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
+tags:
+- description: Регистрация, вход, обновление токенов и управление сессиями.
+  name: Auth
+- description: Профиль и аватар текущего пользователя.
+  name: Users
+- description: 'Банковские карты: добавление, привязка, выбор карты по умолчанию.'
+  name: Cards
+- description: Найденные и добавленные вручную подписки, их состояние и история сумм.
+  name: Subscriptions
+- description: История списаний за месяц для главного экрана.
+  name: History
+- description: Операции по картам.
+  name: Transactions
+- description: Запуск и статус поиска подписок.
+  name: Detection
+- description: FCM-токены устройств для push-уведомлений.
+  name: Devices
+- description: Настройки push-уведомлений.
+  name: Notifications
+- description: Генерация и сброс тестовых (синтетических) данных.
+  name: Synthetic

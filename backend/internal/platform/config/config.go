@@ -21,6 +21,7 @@ type Config struct {
 	Logging  LoggingConfig  `yaml:"logging"`
 	Auth     AuthConfig     `yaml:"-"` // только переменные окружения
 	Push     PushConfig     `yaml:"-"` // только переменные окружения
+	Avatar   AvatarConfig   `yaml:"-"` // только переменные окружения
 }
 
 type ServerConfig struct {
@@ -114,6 +115,65 @@ func (p PushConfig) validate() []error {
 	return nil
 }
 
+// AvatarConfig - хранилище аватаров. local - каталог на диске (разработка, один экземпляр), s3 - любое
+// S3-совместимое хранилище (AWS S3, MinIO, Cloudflare R2, Yandex Object Storage...). Ключи доступа - секреты:
+// только переменные окружения.
+type AvatarConfig struct {
+	Storage string `yaml:"-" env:"AVATAR_STORAGE" env-default:"local"` // local | s3
+	// PublicBaseURL - публичный адрес, под которым клиенты читают аватары: домен CDN перед бакетом либо, для
+	// local, адрес раздачи (по умолчанию http://localhost:<порт>/media).
+	PublicBaseURL string `yaml:"-" env:"AVATAR_PUBLIC_BASE_URL"`
+	LocalDir      string `yaml:"-" env:"AVATAR_LOCAL_DIR" env-default:"./media"`
+
+	S3Endpoint        string `yaml:"-" env:"S3_ENDPOINT"`
+	S3Region          string `yaml:"-" env:"S3_REGION" env-default:"us-east-1"`
+	S3Bucket          string `yaml:"-" env:"S3_BUCKET"`
+	S3AccessKeyID     string `yaml:"-" env:"S3_ACCESS_KEY_ID"`
+	S3SecretAccessKey string `yaml:"-" env:"S3_SECRET_ACCESS_KEY"`
+	// S3PathStyle: адреса вида https://endpoint/bucket/key (MinIO, R2, большинство S3-совместимых).
+	// false - https://bucket.endpoint/key (virtual-hosted, AWS).
+	S3PathStyle bool `yaml:"-" env:"S3_PATH_STYLE" env-default:"true"`
+}
+
+// EffectivePublicBaseURL возвращает PublicBaseURL, а для local без явного значения - адрес раздачи /media.
+func (a AvatarConfig) EffectivePublicBaseURL(port int) string {
+	if a.PublicBaseURL != "" {
+		return a.PublicBaseURL
+	}
+	return fmt.Sprintf("http://localhost:%d/media", port)
+}
+
+func validHTTPURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+func (a AvatarConfig) validate() []error {
+	var errs []error
+	if a.PublicBaseURL != "" && !validHTTPURL(a.PublicBaseURL) {
+		errs = append(errs, errors.New("avatar: AVATAR_PUBLIC_BASE_URL must be an http(s) URL"))
+	}
+	switch a.Storage {
+	case "local":
+		if a.LocalDir == "" {
+			errs = append(errs, errors.New("avatar: AVATAR_LOCAL_DIR must not be empty"))
+		}
+	case "s3":
+		if !validHTTPURL(a.S3Endpoint) {
+			errs = append(errs, errors.New("avatar: S3_ENDPOINT must be an http(s) URL when AVATAR_STORAGE=s3"))
+		}
+		if a.S3Bucket == "" || a.S3AccessKeyID == "" || a.S3SecretAccessKey == "" {
+			errs = append(errs, errors.New("avatar: S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required when AVATAR_STORAGE=s3"))
+		}
+		if a.PublicBaseURL == "" {
+			errs = append(errs, errors.New("avatar: AVATAR_PUBLIC_BASE_URL (CDN or bucket domain) is required when AVATAR_STORAGE=s3"))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("avatar: AVATAR_STORAGE must be local or s3, got %q", a.Storage))
+	}
+	return errs
+}
+
 // LoadConfig читает конфиг. Если path пуст или файла нет — используются только
 // переменные окружения и значения по умолчанию.
 func LoadConfig(path string) (*Config, error) {
@@ -168,6 +228,7 @@ func (c *Config) Validate() error {
 	}
 	errs = append(errs, c.Auth.validateParams()...)
 	errs = append(errs, c.Push.validate()...)
+	errs = append(errs, c.Avatar.validate()...)
 	return errors.Join(errs...)
 }
 

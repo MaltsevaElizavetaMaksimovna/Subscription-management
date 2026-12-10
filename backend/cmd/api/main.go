@@ -34,6 +34,7 @@ import (
 	txrepo "subscriptions_analyze/internal/transactions/repository"
 	txuse "subscriptions_analyze/internal/transactions/usecase"
 	httpapi "subscriptions_analyze/internal/transport/http"
+	"subscriptions_analyze/internal/users/avatar"
 	userrepo "subscriptions_analyze/internal/users/repository"
 )
 
@@ -43,6 +44,47 @@ const (
 	hashQueueWait   = 3 * time.Second  // сколько запрос ждёт слот хеширования
 )
 
+// @title           Subscriptions Analyze API
+// @version         1.0
+// @description     REST API сервиса поиска и учёта регулярных подписок по операциям по картам.
+// @description
+// @description     **Формат ответов.** Успех: `{"data": ..., "meta": {"request_id": "..."}}`. Ошибка: `{"error": {"code": "...", "message": "...", "details": {...}}, "meta": {...}}`.
+// @description     Для VALIDATION_ERROR в `error.details` лежат пары «поле → сообщение». Идентификатор запроса дублируется в заголовке `X-Request-Id`.
+// @description
+// @description     **Авторизация.** Все методы, кроме `/auth/register`, `/auth/login` и `/auth/refresh`, требуют заголовок `Authorization: Bearer <access_token>`.
+// @description     Пользователь определяется только по токену. Access-токен короткоживущий; обновление - `POST /auth/refresh` (refresh-токен одноразовый, при каждом обновлении выдаётся новая пара).
+// @description
+// @description     **Форматы данных.** Даты - `ГГГГ-ММ-ДД`, время - RFC 3339 (UTC), идентификаторы - UUID. Суммы - числа с точностью до копеек. Номер карты хранится и передаётся только как последние 4 цифры.
+// @description
+// @description     **Ограничения частоты.** При превышении лимита возвращается 429 RATE_LIMITED, при перегрузке сервиса - 503 SERVICE_BUSY; в обоих случаях есть заголовок `Retry-After` (секунды).
+// @BasePath        /api/v1
+// @schemes         https http
+// @accept          json
+// @produce         json
+// @tag.name         Auth
+// @tag.description  Регистрация, вход, обновление токенов и управление сессиями.
+// @tag.name         Users
+// @tag.description  Профиль и аватар текущего пользователя.
+// @tag.name         Cards
+// @tag.description  Банковские карты: добавление, привязка, выбор карты по умолчанию.
+// @tag.name         Subscriptions
+// @tag.description  Найденные и добавленные вручную подписки, их состояние и история сумм.
+// @tag.name         History
+// @tag.description  История списаний за месяц для главного экрана.
+// @tag.name         Transactions
+// @tag.description  Операции по картам.
+// @tag.name         Detection
+// @tag.description  Запуск и статус поиска подписок.
+// @tag.name         Devices
+// @tag.description  FCM-токены устройств для push-уведомлений.
+// @tag.name         Notifications
+// @tag.description  Настройки push-уведомлений.
+// @tag.name         Synthetic
+// @tag.description  Генерация и сброс тестовых (синтетических) данных.
+// @securityDefinitions.apikey  BearerAuth
+// @in                          header
+// @name                        Authorization
+// @description                 Access-токен в формате `Bearer <access_token>`.
 func main() {
 	if err := run(); err != nil {
 		slog.Error("fatal", "error", err)
@@ -115,6 +157,7 @@ func run() error {
 	limiter := memory.NewLimiter(clk)
 	sessions := authrepo.NewSessionRepository(txm)
 
+	users := userrepo.NewUserRepository(txm)
 	cards := cardrepo.NewCardRepository(txm)
 	merchants := txrepo.NewMerchantRepository(txm)
 	transactions := txrepo.NewTransactionRepository(txm)
@@ -123,7 +166,7 @@ func run() error {
 	generator := &datagenerator.Service{Tx: txm, Cards: cards, Merchants: merchants, Transactions: transactions, Clock: clk}
 
 	svc := usecase.NewService(usecase.Deps{
-		Tx: txm, Users: userrepo.NewUserRepository(txm), Sessions: sessions,
+		Tx: txm, Users: users, Sessions: sessions,
 		OnRegistered: generator.Provision,
 		Hasher:       hasher, Tokens: tokens, Revoked: revoked, Limiter: limiter, Clock: clk, Log: log,
 		Config: usecase.Config{
@@ -147,6 +190,12 @@ func run() error {
 		Deliveries: deliveries, Tokens: deviceTokens, Settings: pushSettings, Sender: sender, Clock: clk, Log: log,
 	}
 
+	// аватары: хранилище файлов (S3 или локальный каталог) и сервис загрузки
+	avatarStore, mediaHandler, err := newAvatarStore(cfg, log)
+	if err != nil {
+		return err
+	}
+
 	// поиск подписок: очередь и воркеры живут в этом процессе
 	detection := detuse.NewService(detuse.Deps{
 		Tx: txm, Runs: detrepo.NewRunRepository(txm), Transactions: transactions, Cards: cards,
@@ -168,6 +217,8 @@ func run() error {
 		Detection:     detection,
 		Notifications: &notifuse.Service{Tx: txm, Tokens: deviceTokens, Settings: pushSettings},
 		Generator:     generator,
+		Avatars:       avatar.NewService(users, avatarStore, log, 0),
+		Media:         mediaHandler,
 		Authn:         &httpapi.Authenticator{Tokens: tokens, Revoked: revoked, Clock: clk, Log: log},
 		Limiter:       limiter, Log: log, TrustedProxies: trusted,
 		Limits: httpapi.DefaultRateLimits(), RefreshCookie: cfg.Auth.RefreshCookie,

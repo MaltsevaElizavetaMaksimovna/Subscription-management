@@ -12,6 +12,7 @@ import (
 	carddomain "subscriptions_analyze/internal/cards/domain"
 	subdomain "subscriptions_analyze/internal/subscriptions/domain"
 	txdomain "subscriptions_analyze/internal/transactions/domain"
+	"subscriptions_analyze/internal/users/avatar"
 )
 
 func retryAfterSeconds(d time.Duration) string {
@@ -67,6 +68,12 @@ func HandleError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err e
 			"Подписка на этот сервис с такой периодичностью уже существует", nil)
 	case errors.Is(err, carddomain.ErrConflict), errors.Is(err, txdomain.ErrConflict):
 		WriteError(w, r, http.StatusConflict, "CONFLICT", "Конфликт данных, повторите запрос", nil)
+	case errors.Is(err, avatar.ErrTooLarge):
+		WriteError(w, r, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE",
+			"Файл слишком большой: не более 2 МБ и 25 Мп", nil)
+	case errors.Is(err, avatar.ErrUnsupportedType):
+		WriteError(w, r, http.StatusUnsupportedMediaType, "UNSUPPORTED_FILE_TYPE",
+			"Неподдерживаемый формат файла: допустимы JPEG, PNG и WebP", nil)
 	case errors.Is(err, domain.ErrNotFound):
 		WriteError(w, r, http.StatusNotFound, "NOT_FOUND", "Не найдено", nil)
 	default:

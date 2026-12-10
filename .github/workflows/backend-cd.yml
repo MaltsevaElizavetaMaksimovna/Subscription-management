@@ -55,24 +55,45 @@ jobs:
             set -e
 
             echo "Deployment directory: $VPS_APP_PATH"
-
             cd "$VPS_APP_PATH"
-
-            echo "Current directory:"
-            pwd
-
-            echo "Files:"
-            ls -la
 
             echo "Writing .env..."
             printf '%s\n' "$ENV_FILE_CONTENT" > .env
             chmod 600 .env
 
             echo "Validating Docker Compose..."
-            docker compose config
+            docker compose config --quiet
 
-            echo "Rebuilding containers..."
-            docker compose up -d --build --force-recreate --remove-orphans
+            echo "Building API image..."
+            docker compose build api
 
-            echo "Container status:"
+            echo "Starting PostgreSQL..."
+            docker compose up -d postgres
+
+            echo "Waiting for PostgreSQL..."
+            for i in $(seq 1 60); do
+              if docker compose exec -T postgres sh -c \
+                'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+                > /dev/null 2>&1; then
+                echo "PostgreSQL is ready!"
+                break
+              fi
+
+              if [ "$i" -eq 60 ]; then
+                echo "PostgreSQL did not become ready!"
+                docker compose logs postgres
+                exit 1
+              fi
+
+              sleep 2
+            done
+
+            echo "Running database migrations..."
+            docker compose run --rm --no-deps \
+              --entrypoint /app/migrate api up
+
+            echo "Starting API and Nginx..."
+            docker compose up -d --no-deps --force-recreate api nginx
+
+            echo "Deployment completed!"
             docker compose ps

@@ -102,3 +102,19 @@ func (r *userRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	}
 	return nil
 }
+
+func (r *userRepo) SwapAvatar(ctx context.Context, id uuid.UUID, avatarURL *string) (*string, error) {
+	var prev *string
+	err := r.db.DB(ctx).QueryRow(ctx, `
+		UPDATE users u
+		SET avatar_url = $2::varchar,
+		    avatar_updated_at = CASE WHEN $2::varchar IS NULL THEN NULL ELSE now() END,
+		    updated_at = now()
+		FROM (SELECT id, avatar_url FROM users WHERE id = $1 FOR UPDATE) old
+		WHERE u.id = old.id
+		RETURNING old.avatar_url`, id, avatarURL).Scan(&prev)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return prev, nil
+}

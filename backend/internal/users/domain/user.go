@@ -37,5 +37,8 @@ type UserRepository interface {
 	UpdateDisplayName(ctx context.Context, id uuid.UUID, name *string) error
 	// UpdateAvatar: nil -> удалить аватар.
 	UpdateAvatar(ctx context.Context, id uuid.UUID, avatarURL *string) error
+	// SwapAvatar атомарно заменяет avatar_url (nil - удалить) и возвращает прежний адрес (nil, если его не было).
+	// Прежний адрес читается под блокировкой строки: при параллельных загрузках каждый объект удаляется ровно один раз.
+	SwapAvatar(ctx context.Context, id uuid.UUID, avatarURL *string) (previous *string, err error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }
