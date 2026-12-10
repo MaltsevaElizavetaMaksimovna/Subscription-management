@@ -97,8 +97,3 @@ jobs:
 
             echo "Deployment completed!"
             docker compose ps
-
-            echo "API logs:"
-            docker compose logs --tail=50 api
-
-            docker compose ps
