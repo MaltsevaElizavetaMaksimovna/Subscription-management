@@ -28,7 +28,7 @@ func (s *LocalStore) path(key string) (string, error) {
 }
 
 // Put пишет файл атомарно: во временный файл рядом, затем переименование.
-func (s *LocalStore) Put(_ context.Context, key string, data []byte, _ string) error {
+func (s *LocalStore) Put(_ context.Context, key string, data []byte, _ string) (retErr error) {
 	p, err := s.path(key)
 	if err != nil {
 		return err
@@ -36,21 +36,33 @@ func (s *LocalStore) Put(_ context.Context, key string, data []byte, _ string) e
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
+
 	tmp, err := os.CreateTemp(filepath.Dir(p), ".upload-*")
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name()) // no-op после успешного Rename
+
+	defer func() {
+		if err := os.Remove(tmp.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			retErr = errors.Join(retErr, err)
+		}
+	}()
+
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+		if closeErr := tmp.Close(); closeErr != nil {
+			return errors.Join(err, closeErr)
+		}
 		return err
 	}
+
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+
 	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
 		return err
 	}
+
 	return os.Rename(tmp.Name(), p)
 }
 
@@ -94,14 +106,24 @@ func (n noDirFS) Open(name string) (http.File, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	st, err := f.Stat()
 	if err != nil {
-		f.Close()
+		if closeErr := f.Close(); closeErr != nil {
+			return nil, errors.Join(err, closeErr)
+		}
 		return nil, err
 	}
+
 	if st.IsDir() {
-		f.Close()
+		if err := f.Close(); err != nil {
+			return nil, errors.Join(
+				fmt.Errorf("%w: directory listing disabled", fs.ErrNotExist),
+				err,
+			)
+		}
 		return nil, fmt.Errorf("%w: directory listing disabled", fs.ErrNotExist)
 	}
+
 	return f, nil
 }

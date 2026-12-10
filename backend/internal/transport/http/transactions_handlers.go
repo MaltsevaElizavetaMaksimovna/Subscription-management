@@ -38,17 +38,6 @@ func toTxDTO(t txdomain.Transaction) txDTO {
 		Status: string(t.Status), Category: t.Category, IsSynthetic: t.IsSynthetic, CreatedAt: t.CreatedAt}
 }
 
-type createTxRequest struct {
-	CardID          string      `json:"card_id" validate:"required"`
-	MerchantName    string      `json:"merchant_name" validate:"required,max=255"`
-	Amount          json.Number `json:"amount" validate:"required"`
-	Currency        string      `json:"currency"`
-	TransactionDate string      `json:"transaction_date" validate:"required"`
-	TransactionType string      `json:"transaction_type"`
-	Status          string      `json:"status"`
-	Category        *string     `json:"category" validate:"omitempty,max=50"`
-}
-
 func (h *txHandlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	HandleError(w, r, h.log, err)
 }

@@ -101,28 +101,42 @@ func (s *S3Store) do(ctx context.Context, method, key string, body []byte, conte
 	return s.http.Do(req)
 }
 
-func (s *S3Store) Put(ctx context.Context, key string, data []byte, contentType string) error {
+func (s *S3Store) Put(ctx context.Context, key string, data []byte, contentType string) (retErr error) {
 	resp, err := s.do(ctx, http.MethodPut, key, data, contentType)
 	if err != nil {
 		return fmt.Errorf("s3 put: %w", err)
 	}
-	defer resp.Body.Close()
+
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("s3 put: close response body: %w", err))
+		}
+	}()
+
 	if resp.StatusCode/100 != 2 {
 		return s3Error("put", resp)
 	}
+
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 	return nil
 }
 
-func (s *S3Store) Delete(ctx context.Context, key string) error {
+func (s *S3Store) Delete(ctx context.Context, key string) (retErr error) {
 	resp, err := s.do(ctx, http.MethodDelete, key, nil, "")
 	if err != nil {
 		return fmt.Errorf("s3 delete: %w", err)
 	}
-	defer resp.Body.Close()
+
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("s3 delete: close response body: %w", err))
+		}
+	}()
+
 	if resp.StatusCode/100 != 2 && resp.StatusCode != http.StatusNotFound {
 		return s3Error("delete", resp)
 	}
+
 	return nil
 }
 

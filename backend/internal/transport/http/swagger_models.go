@@ -10,30 +10,30 @@ package httpapi
 // ---- ответы, собираемые из map ---------------------------------------------
 
 // deleteCardResult - data ответа DELETE /cards/{id}.
-type deleteCardResult struct {
+type deleteCardResult struct { //nolint:unused
 	DeletedSubscriptions int64 `json:"deleted_subscriptions" example:"3"` // сколько подписок этой карты удалено вместе с историей сумм
 } // @name DeleteCardResult
 
 // pushTokenRegistered - data ответа PUT /devices/push-token.
-type pushTokenRegistered struct {
+type pushTokenRegistered struct { //nolint:unused
 	Registered bool `json:"registered" example:"true"`
 } // @name PushTokenRegistered
 
 // pushTokenDeleted - data ответа DELETE /devices/push-token.
-type pushTokenDeleted struct {
+type pushTokenDeleted struct { //nolint:unused
 	Deleted bool `json:"deleted" example:"true"`
 } // @name PushTokenDeleted
 
 // ---- синтетические данные --------------------------------------------------
 
 // generateCardsResult - data ответа POST /synthetic/generate-cards.
-type generateCardsResult struct {
+type generateCardsResult struct { //nolint:unused
 	Seed  int64     `json:"seed" example:"1764000000123"` // seed генерации: с ним можно воспроизвести содержимое
 	Cards []cardDTO `json:"cards"`
 } // @name GenerateCardsResult
 
 // subscriptionTruthDoc - ожидаемая («истинная») подписка сценария.
-type subscriptionTruthDoc struct {
+type subscriptionTruthDoc struct { //nolint:unused
 	Expected        bool   `json:"expected" example:"true"`
 	Cadence         string `json:"cadence,omitempty" enums:"weekly,monthly,yearly" example:"monthly"`
 	Amount          string `json:"amount,omitempty" example:"799.00"` // типичная (начальная) сумма
@@ -43,7 +43,7 @@ type subscriptionTruthDoc struct {
 } // @name SyntheticSubscriptionTruth
 
 // trialTruthDoc - описание пробного периода сценария.
-type trialTruthDoc struct {
+type trialTruthDoc struct { //nolint:unused
 	Detected              bool   `json:"detected"`
 	Outcome               string `json:"outcome" enums:"converted,cancelled,active,not_a_trial" example:"converted"`
 	DurationDays          int    `json:"duration_days,omitempty" example:"7"`
@@ -58,7 +58,7 @@ type trialTruthDoc struct {
 } // @name SyntheticTrialTruth
 
 // truthEventDoc - событие в истории сценария (смена цены, пропуск, неудачное списание, возврат).
-type truthEventDoc struct {
+type truthEventDoc struct { //nolint:unused
 	Type                 string `json:"type" enums:"price_change,missed_payment,failed_charge,refund" example:"price_change"`
 	Date                 string `json:"date" format:"date" example:"2026-05-03"`
 	TransactionID        string `json:"transaction_id,omitempty" format:"uuid"`
@@ -68,7 +68,7 @@ type truthEventDoc struct {
 } // @name SyntheticTruthEvent
 
 // scenarioResultDoc - итог генерации одного сценария.
-type scenarioResultDoc struct {
+type scenarioResultDoc struct { //nolint:unused
 	Scenario     string               `json:"scenario" example:"MONTHLY_FIXED"`
 	Description  string               `json:"description"`
 	Merchant     string               `json:"merchant" example:"Netflix"`
@@ -80,7 +80,7 @@ type scenarioResultDoc struct {
 } // @name SyntheticScenarioResult
 
 // generateHistoryResult - data ответа POST /synthetic/generate-history.
-type generateHistoryResult struct {
+type generateHistoryResult struct { //nolint:unused
 	Seed                int64               `json:"seed" example:"1764000000123"`
 	From                string              `json:"from" format:"date" example:"2025-12-09"`
 	To                  string              `json:"to" format:"date" example:"2026-12-09"`
@@ -92,7 +92,7 @@ type generateHistoryResult struct {
 } // @name GenerateHistoryResult
 
 // generateSubscriptionResult - data ответа POST /synthetic/generate-subscription.
-type generateSubscriptionResult struct {
+type generateSubscriptionResult struct { //nolint:unused
 	Seed                int64             `json:"seed" example:"1764000000123"`
 	From                string            `json:"from" format:"date" example:"2025-12-09"`
 	To                  string            `json:"to" format:"date" example:"2026-12-09"`
@@ -103,13 +103,13 @@ type generateSubscriptionResult struct {
 } // @name GenerateSubscriptionResult
 
 // resetResult - data ответа DELETE /synthetic/reset.
-type resetResult struct {
+type resetResult struct { //nolint:unused
 	DeletedCards        int64 `json:"deleted_cards" example:"2"`
 	DeletedTransactions int64 `json:"deleted_transactions" example:"412"`
 } // @name SyntheticResetResult
 
 // scenarioInfoDoc - элемент справочника сценариев.
-type scenarioInfoDoc struct {
+type scenarioInfoDoc struct { //nolint:unused
 	Kind         string `json:"kind" example:"MONTHLY_FIXED"`
 	Description  string `json:"description"`
 	Subscription bool   `json:"subscription" example:"true"`         // true - сценарий должен распознаваться как подписка
@@ -117,7 +117,7 @@ type scenarioInfoDoc struct {
 } // @name SyntheticScenarioInfo
 
 // scenariosResult - data ответа GET /synthetic/scenarios.
-type scenariosResult struct {
+type scenariosResult struct { //nolint:unused
 	// Алиас группы -> точные имена сценариев (monthly_sub, weekly_sub, yearly_sub, trial, utility, rent, ...).
 	Aliases   map[string][]string `json:"aliases"`
 	Scenarios []scenarioInfoDoc   `json:"scenarios"`
