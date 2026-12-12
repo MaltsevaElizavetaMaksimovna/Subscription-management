@@ -20,7 +20,7 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.concurrent.TimeUnit
 
 object ApiConfig {
-    const val BASE_URL = "https://48.103.205.125/api/v1/"
+    const val BASE_URL = "https://132.243.219.109/api/v1/"
 }
 
 val NetworkJson: Json = Json {

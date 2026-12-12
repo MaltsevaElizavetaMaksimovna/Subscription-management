@@ -320,6 +320,7 @@ private fun SubscriptionDTO.toFields(cards: List<BankCard>) = FormFields(
     cadence = cadence,
     date = next_expected_date,
     cardId = cardUuid?.takeIf { id -> cards.any { it.id == id } }
+        ?: cards.singleOrNull { it.last4 == card_id }?.id
 )
 
 private fun FormUiState.Content.toNewSubscription() = NewSubscription(
