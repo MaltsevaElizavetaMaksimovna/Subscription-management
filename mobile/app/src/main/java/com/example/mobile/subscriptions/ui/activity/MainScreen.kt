@@ -24,6 +24,7 @@ import com.example.mobile.subscriptions.navigation.authGraph
 import com.example.mobile.subscriptions.navigation.detailsGraph
 import com.example.mobile.subscriptions.navigation.mainFlowGraph
 import com.example.mobile.subscriptions.ui.components.AppBottomBar
+import com.example.mobile.subscriptions.ui.util.NotificationPermissionEffect
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -37,6 +38,7 @@ fun MainScreen(sessionState: StateFlow<SessionState>) {
     val showBottomBar = bottomBarRoutes.any { currentDestination?.hasRoute(it) == true }
 
     val session by sessionState.collectAsStateWithLifecycle()
+    NotificationPermissionEffect(enabled = session is SessionState.Authenticated)
 
     val startDestination = remember<Any> {
         if (sessionState.value is SessionState.Authenticated) HomeRoute else LoginRoute

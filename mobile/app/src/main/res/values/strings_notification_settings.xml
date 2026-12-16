@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="notif_settings_title">Настройки уведомлений</string>
+    <string name="notif_settings_hint">Push-уведомления приходят только о тех событиях, которые включены ниже.</string>
+    <string name="notif_settings_error">Не удалось загрузить настройки</string>
+
+    <string name="notif_settings_price_title">Рост цены</string>
+    <string name="notif_settings_price_subtitle">Подписка стала дороже</string>
+    <string name="notif_settings_trial_title">Окончание пробного периода</string>
+    <string name="notif_settings_trial_subtitle">Скоро начнутся платные списания</string>
+    <string name="notif_settings_missed_title">Пропущенное списание</string>
+    <string name="notif_settings_missed_subtitle">Ожидаемый платёж не поступил</string>
+    <string name="notif_settings_upcoming_title">Скорое списание</string>
+    <string name="notif_settings_upcoming_subtitle">Напоминание о ближайшем платеже</string>
+    <string name="notif_settings_finding_title">Новая находка</string>
+    <string name="notif_settings_finding_subtitle">Нашли вероятную подписку, её нужно проверить</string>
+
+    <string name="push_channel_name">События по подпискам</string>
+    <string name="push_default_title">Контроль подписок</string>
+    <string name="push_fallback_price_increase">Цена одной из подписок выросла</string>
+    <string name="push_fallback_trial_ending">Скоро закончится пробный период</string>
+    <string name="push_fallback_missed_charge">Ожидаемое списание не поступило</string>
+    <string name="push_fallback_new_finding">Найдена вероятная подписка, проверьте её</string>
+    <string name="push_fallback_upcoming_charge">Скоро спишется платёж по подписке</string>
+    <string name="push_fallback_unknown">Есть новое событие по подпискам</string>
+</resources>

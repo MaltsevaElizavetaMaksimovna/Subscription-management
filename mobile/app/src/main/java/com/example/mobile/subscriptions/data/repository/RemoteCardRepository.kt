@@ -1,6 +1,7 @@
 package com.example.mobile.subscriptions.data.repository
 
 import com.example.mobile.subscriptions.data.remote.api.CardApi
+import com.example.mobile.subscriptions.data.remote.dto.DetectionRunRequest
 import com.example.mobile.subscriptions.data.remote.dto.DetectionStatusDto
 import com.example.mobile.subscriptions.data.remote.dto.statusType
 import com.example.mobile.subscriptions.data.remote.mapper.toDomain
@@ -43,11 +44,22 @@ class RemoteCardRepository(
 
     override suspend fun linkCard(id: String): LinkedCard {
         val linked = safeCall { api.linkCard(id) }.requireData()
+        val searchStarted = linked.detection != null || startDetection(linked.card.id)
         return LinkedCard(
             card = linked.card.toDomain(),
-            foundSubscriptions = awaitDetection()
+            foundSubscriptions = if (searchStarted) awaitDetection() else null
         )
     }
+
+    private suspend fun startDetection(cardId: String): Boolean =
+        try {
+            safeCall { api.runDetection(DetectionRunRequest(card_id = cardId)) }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
 
     private suspend fun awaitDetection(): Int? =
         try {

@@ -8,6 +8,8 @@ import com.example.mobile.subscriptions.data.remote.TokenAuthenticator
 import com.example.mobile.subscriptions.data.remote.api.AccountApi
 import com.example.mobile.subscriptions.data.remote.api.AuthApi
 import com.example.mobile.subscriptions.data.remote.api.CardApi
+import com.example.mobile.subscriptions.data.remote.api.DeviceApi
+import com.example.mobile.subscriptions.data.remote.api.NotificationSettingsApi
 import com.example.mobile.subscriptions.data.remote.api.SubscriptionApi
 import com.example.mobile.subscriptions.data.session.RemoteSessionRefresher
 import com.example.mobile.subscriptions.domain.session.SessionRefresher
@@ -53,6 +55,14 @@ val networkModule = module {
     }
 
     single<SessionRefresher> { RemoteSessionRefresher(authApi = get()) }
+
+    single<DeviceApi> {
+        NetworkFactory.retrofit(get<OkHttpClient>(AuthorizedClient)).create(DeviceApi::class.java)
+    }
+
+    single<NotificationSettingsApi> {
+        NetworkFactory.retrofit(get<OkHttpClient>(AuthorizedClient)).create(NotificationSettingsApi::class.java)
+    }
 }
 
 private fun Context.isDebuggable(): Boolean =

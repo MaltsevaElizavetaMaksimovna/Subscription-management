@@ -40,7 +40,7 @@ data class UpdateCardRequest(
 @Serializable
 data class LinkCardResponse(
     val card: CardDto,
-    val detection: DetectionRunDto
+    val detection: DetectionRunDto? = null
 )
 
 @Serializable

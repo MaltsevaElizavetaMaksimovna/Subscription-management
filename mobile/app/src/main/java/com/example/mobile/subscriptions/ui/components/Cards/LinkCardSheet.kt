@@ -40,7 +40,6 @@ import com.example.mobile.subscriptions.domain.model.BankCard
 import com.example.mobile.subscriptions.ui.viewmodel.CardPickerState
 import kotlinx.coroutines.launch
 
-/** Окно «Привязать карту»: список готовых карт сервера и ссылка на ручное добавление. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LinkCardSheet(
@@ -55,7 +54,6 @@ fun LinkCardSheet(
     val linking = rememberUpdatedState(isLinking)
     val scope = rememberCoroutineScope()
 
-    // Пока карта привязывается и идёт поиск, окно закрыть нельзя
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { newValue -> newValue != SheetValue.Hidden || !linking.value }

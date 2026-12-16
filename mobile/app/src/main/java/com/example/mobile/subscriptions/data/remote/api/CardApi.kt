@@ -5,6 +5,7 @@ import com.example.mobile.subscriptions.data.remote.dto.CardDto
 import com.example.mobile.subscriptions.data.remote.dto.CreateCardRequest
 import com.example.mobile.subscriptions.data.remote.dto.DeleteCardResponse
 import com.example.mobile.subscriptions.data.remote.dto.DetectionRunDto
+import com.example.mobile.subscriptions.data.remote.dto.DetectionRunRequest
 import com.example.mobile.subscriptions.data.remote.dto.LinkCardResponse
 import retrofit2.Response
 import retrofit2.http.Body
@@ -33,4 +34,7 @@ interface CardApi {
 
     @GET("detection/status")
     suspend fun getDetectionStatus(): ApiResponse<DetectionRunDto>
+
+    @POST("detection/run")
+    suspend fun runDetection(@Body body: DetectionRunRequest): ApiResponse<DetectionRunDto>
 }

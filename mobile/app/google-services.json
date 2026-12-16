@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "556306170489",
+    "project_id": "subscription-management-3f081",
+    "storage_bucket": "subscription-management-3f081.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:556306170489:android:c6eef78323b8a11de40aa8",
+        "android_client_info": {
+          "package_name": "com.example.mobile.subscriptions"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7YdDfABOmWtZl7YSesQx_CwDyjegp4Wc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

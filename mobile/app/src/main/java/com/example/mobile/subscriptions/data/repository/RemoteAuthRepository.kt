@@ -8,6 +8,7 @@ import com.example.mobile.subscriptions.data.remote.mapper.toSession
 import com.example.mobile.subscriptions.data.remote.requireData
 import com.example.mobile.subscriptions.data.remote.safeCall
 import com.example.mobile.subscriptions.domain.repository.AuthRepository
+import com.example.mobile.subscriptions.domain.repository.PushTokenRepository
 import com.example.mobile.subscriptions.domain.session.SessionManager
 import kotlinx.coroutines.CancellationException
 import java.time.Instant
@@ -15,6 +16,7 @@ import java.time.Instant
 class RemoteAuthRepository(
     private val authApi: AuthApi,
     private val accountApi: AccountApi,
+    private val pushTokens: PushTokenRepository,
     private val sessionManager: SessionManager,
     private val now: () -> Instant = Instant::now
 ) : AuthRepository {
@@ -32,6 +34,12 @@ class RemoteAuthRepository(
     }
 
     override suspend fun logout() {
+        try {
+            pushTokens.unregister()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+        }
         try {
             safeCall { accountApi.logout() }
         } catch (e: CancellationException) {

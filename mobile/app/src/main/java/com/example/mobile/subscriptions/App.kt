@@ -7,6 +7,8 @@ import com.example.mobile.subscriptions.domain.repository.NotificationRepository
 import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
 import com.example.mobile.subscriptions.domain.session.SessionManager
 import com.example.mobile.subscriptions.domain.session.SessionState
+import com.example.mobile.subscriptions.push.NotificationChannels
+import com.example.mobile.subscriptions.push.PushRegistrar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,21 +22,27 @@ class App : Application() {
 
     private val sessionManager: SessionManager by inject()
     private val subscriptionRepository: SubscriptionRepository by inject()
-
     private val notificationRepository: NotificationRepository by inject()
+    private val pushRegistrar: PushRegistrar by inject()
 
     override fun onCreate() {
         super.onCreate()
 
         startKoin {
             androidContext(this@App)
-            modules(listOf(networkModule, viewModelModule))        }
+            modules(listOf(networkModule, viewModelModule))
+        }
+
+        NotificationChannels.create(this)
 
         appScope.launch {
             sessionManager.state.collect { state ->
-                if (state is SessionState.Unauthenticated) {
-                    subscriptionRepository.clear()
-                    notificationRepository.clear()
+                when (state) {
+                    is SessionState.Authenticated -> pushRegistrar.registerCurrentToken()
+                    is SessionState.Unauthenticated -> {
+                        subscriptionRepository.clear()
+                        notificationRepository.clear()
+                    }
                 }
             }
         }
