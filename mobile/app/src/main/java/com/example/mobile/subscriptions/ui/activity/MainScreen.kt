@@ -34,7 +34,7 @@ fun MainScreen(sessionState: StateFlow<SessionState>) {
     val currentDestination = backStackEntry?.destination
 
     val navItems = remember { BottomNavItem.getItems() }
-    val bottomBarRoutes = remember { listOf(HomeRoute::class, AllSubscriptionsRoute::class, CalendarRoute::class) }
+    val bottomBarRoutes = remember { listOf(HomeRoute::class, AllSubscriptionsRoute::class) }
     val showBottomBar = bottomBarRoutes.any { currentDestination?.hasRoute(it) == true }
 
     val session by sessionState.collectAsStateWithLifecycle()
