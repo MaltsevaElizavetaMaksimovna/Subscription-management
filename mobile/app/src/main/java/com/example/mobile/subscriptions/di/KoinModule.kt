@@ -1,7 +1,9 @@
 package com.example.mobile.subscriptions.di
 
+import com.example.mobile.subscriptions.data.local.NotificationStore
 import com.example.mobile.subscriptions.data.mock.MockNotificationRepository
 import com.example.mobile.subscriptions.data.mock.MockSubscriptionRepository
+import com.example.mobile.subscriptions.data.repository.LocalNotificationRepository
 import com.example.mobile.subscriptions.data.repository.RemoteAuthRepository
 import com.example.mobile.subscriptions.data.repository.RemoteCardRepository
 import com.example.mobile.subscriptions.data.repository.RemoteNotificationSettingsRepository
@@ -56,7 +58,9 @@ val viewModelModule = module {
     single { MockSubscriptionRepository(clock = get()) }
     single<SubscriptionRepository> { RemoteSubscriptionRepository(api = get()) }
     single<CardRepository> { RemoteCardRepository(api = get()) }
-    single<NotificationRepository> { MockNotificationRepository(get()) }
+    single { NotificationStore(androidContext()) }
+    single { LocalNotificationRepository(store = get(), sessionManager = get()) }
+    single<NotificationRepository> { get<LocalNotificationRepository>() }
     single<NotificationSettingsRepository> { RemoteNotificationSettingsRepository(api = get()) }
     single<PushTokenRepository> { RemotePushTokenRepository(api = get()) }
     single { PushRegistrar(pushTokens = get(), sessionManager = get()) }

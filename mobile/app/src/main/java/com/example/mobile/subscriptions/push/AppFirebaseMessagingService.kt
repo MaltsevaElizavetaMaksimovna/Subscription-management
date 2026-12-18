@@ -8,35 +8,66 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.mobile.subscriptions.MainActivity
 import com.example.mobile.subscriptions.R
+import com.example.mobile.subscriptions.data.repository.LocalNotificationRepository
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.inject
+import java.util.UUID
 
 class AppFirebaseMessagingService : FirebaseMessagingService() {
 
     private val registrar: PushRegistrar by inject()
+    private val inbox: LocalNotificationRepository by inject()
 
     override fun onNewToken(token: String) {
         registrar.onNewToken(token)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val data = message.data
         Log.d(
             TAG,
-            "data=$data notification=${message.notification?.title} / ${message.notification?.body}"
+            "data=${message.data} notification=${message.notification?.title} / ${message.notification?.body}"
         )
 
-        val type = data["type"]
-        val title = message.notification?.title
-            ?: data["title"]
-            ?: getString(R.string.push_default_title)
-        val body = message.notification?.body
-            ?: data["body"]
-            ?: data["message"]
-            ?: fallbackBody(type)
-        show(title, body)
+        val push = message.toPushPayload()
+
+        try {
+            runBlocking { inbox.onPushReceived(push) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Не удалось сохранить уведомление", e)
+        }
+
+        show(
+            title = push.title ?: typeTitle(push.type),
+            body = push.body ?: fallbackBody(push.type)
+        )
     }
+
+    private fun RemoteMessage.toPushPayload(): PushPayload {
+        val values = data
+        return PushPayload(
+            messageId = messageId ?: UUID.randomUUID().toString(),
+            type = values["type"].nullIfBlank(),
+            subscriptionId = values["subscription_id"].nullIfBlank(),
+            title = (notification?.title ?: values["title"]).nullIfBlank(),
+            body = (notification?.body ?: values["body"] ?: values["message"]).nullIfBlank(),
+            sentAtMillis = sentTime.takeIf { it > 0L } ?: System.currentTimeMillis()
+        )
+    }
+
+    private fun String?.nullIfBlank(): String? = this?.takeIf { it.isNotBlank() }
+
+    private fun typeTitle(type: String?): String = getString(
+        when (type) {
+            "price_increase" -> R.string.notif_settings_price_title
+            "trial_ending" -> R.string.notif_settings_trial_title
+            "missed_charge" -> R.string.notif_settings_missed_title
+            "new_finding" -> R.string.notif_settings_finding_title
+            "upcoming_charge" -> R.string.notif_settings_upcoming_title
+            else -> R.string.push_default_title
+        }
+    )
 
     private fun fallbackBody(type: String?): String = getString(
         when (type) {

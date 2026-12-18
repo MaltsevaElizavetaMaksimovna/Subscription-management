@@ -25,7 +25,10 @@ data class Notification(
     val eventDate: LocalDate? = null,
     val cardLast4: String? = null,
     val createdAt: Instant,
-    val isRead: Boolean = false
+    val isRead: Boolean = false,
+    val pushTitle: String? = null,
+    val pushBody: String? = null,
+    val fromPush: Boolean = false
 )
 
 val Notification.createdDate: LocalDate
