@@ -226,6 +226,7 @@ CREATE UNIQUE INDEX uq_detection_runs_user_active ON detection_runs (user_id)
 -- is_active = FALSE: FCM сообщил, что токен недействителен.
 CREATE TABLE device_tokens (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id  UUID         NULL,
     user_id      UUID         NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     token        VARCHAR(4096) NOT NULL,
     platform     VARCHAR(10)  NOT NULL DEFAULT 'android'
@@ -238,6 +239,7 @@ CREATE TABLE device_tokens (
 );
 
 CREATE INDEX idx_device_tokens_user_active ON device_tokens (user_id) WHERE is_active;
+CREATE INDEX idx_device_tokens_user_session ON device_tokens (user_id, session_id);
 
 -- notification_settings -----------------------------------------------
 -- Одна строка на пользователя; нет строки = все типы включены (значения по умолчанию).

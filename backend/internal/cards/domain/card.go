@@ -83,6 +83,18 @@ type CardRepository interface {
 	// SetDefault делает карту картой по умолчанию (снимая флаг с остальных).
 	// Выполняйте внутри транзакции (TxManager.WithTx), чтобы операция была атомарной.
 	SetDefault(ctx context.Context, userID, id uuid.UUID) error
+	// ListLinked возвращает привязанные карты пользователя (is_linked); onlyActive=true отбрасывает деактивированные.
+	ListLinked(ctx context.Context, userID uuid.UUID, onlyActive bool) ([]Card, error)
+	// ListAvailable возвращает карты, доступные для привязки: синтетические, не привязанные (в том числе удалённые
+	// пользователем - их можно привязать снова). Ручные карты сюда не попадают.
+	ListAvailable(ctx context.Context, userID uuid.UUID) ([]Card, error)
+	// Link привязывает карту (is_linked, is_active = true, linked_at = now) и возвращает её. Атомарно:
+	// ErrNotFound - карта чужая, не найдена или не из доступных; ErrConflict - уже привязана.
+	Link(ctx context.Context, userID, id uuid.UUID) (*Card, error)
+	// DeactivateAndUnlink деактивирует и отвязывает привязанную карту (операции остаются) и удаляет все
+	// подписки пользователя с этой картой вместе с их историей сумм. Возвращает число удалённых подписок.
+	// ErrNotFound - карта чужая, не найдена или не привязана. Выполняйте внутри транзакции.
+	DeactivateAndUnlink(ctx context.Context, userID, id uuid.UUID) (deletedSubscriptions int64, err error)
 	// SoftDelete деактивирует карту (is_active=false, is_default=false): история операций сохраняется.
 	SoftDelete(ctx context.Context, userID, id uuid.UUID) error
 	// DeleteSyntheticByUser физически удаляет синтетические карты пользователя,
