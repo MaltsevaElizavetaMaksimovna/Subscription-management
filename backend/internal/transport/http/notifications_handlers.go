@@ -20,11 +20,25 @@ func (h *notificationHandlers) fail(w http.ResponseWriter, r *http.Request, err 
 // ---- FCM-токены ------------------------------------------------------------
 
 type pushTokenRequest struct {
-	Token    string `json:"token" validate:"required,max=4096"`
-	Platform string `json:"platform" validate:"omitempty,max=20"` // android (по умолчанию)
-}
+	Token    string `json:"token" validate:"required,max=4096" maxLength:"4096" example:"fcm-registration-token"`
+	Platform string `json:"platform" validate:"omitempty,max=20" enums:"android" default:"android" example:"android"` // сейчас поддерживается только android
+} // @name PushTokenRequest
 
 // putToken - PUT /devices/push-token: регистрирует FCM-токен текущего экземпляра приложения (идемпотентно).
+//
+// @Summary Зарегистрировать FCM-токен устройства
+// @Description Регистрирует FCM-токен текущего экземпляра приложения; привязывается к текущей сессии. Идемпотентно.
+// @Description Поддерживаемая платформа: android (по умолчанию).
+// @Tags Devices
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param body body pushTokenRequest true "FCM-токен"
+// @Success 200 {object} successEnvelope{data=pushTokenRegistered}
+// @Failure 400 {object} errorEnvelope "VALIDATION_ERROR - некорректный JSON или ошибка валидации; в error.details поле → сообщение"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /devices/push-token [put]
 func (h *notificationHandlers) putToken(w http.ResponseWriter, r *http.Request) {
 	var req pushTokenRequest
 	if err := decodeJSON(w, r, &req, false); err != nil {
@@ -44,11 +58,25 @@ func (h *notificationHandlers) putToken(w http.ResponseWriter, r *http.Request) 
 }
 
 type deleteTokenRequest struct {
-	Token *string `json:"token" validate:"omitempty,max=4096"`
-}
+	Token *string `json:"token" validate:"omitempty,max=4096" extensions:"x-nullable" maxLength:"4096" example:"fcm-registration-token"`
+} // @name DeletePushTokenRequest
 
 // deleteToken - DELETE /devices/push-token. Токен можно передать в теле {"token": ...} или в query ?token=;
 // без него отвязываются токены, зарегистрированные из текущей сессии (клиенту не нужно хранить токен).
+//
+// @Summary Отвязать FCM-токен устройства
+// @Description Токен можно передать в теле запроса {"token": ...} или в query ?token=. Без токена отвязываются все токены, зарегистрированные из текущей сессии (клиенту не нужно хранить токен).
+// @Tags Devices
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param token query string false "FCM-токен (альтернатива полю token в теле)"
+// @Param body body deleteTokenRequest false "Необязательное тело с токеном"
+// @Success 200 {object} successEnvelope{data=pushTokenDeleted}
+// @Failure 400 {object} errorEnvelope "VALIDATION_ERROR - некорректный JSON или ошибка валидации; в error.details поле → сообщение"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /devices/push-token [delete]
 func (h *notificationHandlers) deleteToken(w http.ResponseWriter, r *http.Request) {
 	var req deleteTokenRequest
 	if err := decodeJSON(w, r, &req, true); err != nil {
@@ -75,25 +103,34 @@ func (h *notificationHandlers) deleteToken(w http.ResponseWriter, r *http.Reques
 
 // settingsDTO - объект settings. В запросе все поля обязательны (указатели отличают «нет поля» от false).
 type settingsRequest struct {
-	PriceIncrease  *bool `json:"price_increase" validate:"required"`
-	TrialEnding    *bool `json:"trial_ending" validate:"required"`
-	MissedCharge   *bool `json:"missed_charge" validate:"required"`
-	NewFinding     *bool `json:"new_finding" validate:"required"`
-	UpcomingCharge *bool `json:"upcoming_charge" validate:"required"`
-}
+	PriceIncrease  *bool `json:"price_increase" validate:"required" example:"true"`   // рост цены подписки
+	TrialEnding    *bool `json:"trial_ending" validate:"required" example:"true"`     // окончание пробного периода
+	MissedCharge   *bool `json:"missed_charge" validate:"required" example:"true"`    // пропущенное списание
+	NewFinding     *bool `json:"new_finding" validate:"required" example:"true"`      // новая найденная подписка
+	UpcomingCharge *bool `json:"upcoming_charge" validate:"required" example:"false"` // скорое списание
+} // @name NotificationSettingsRequest
 
 type settingsDTO struct {
-	PriceIncrease  bool `json:"price_increase"`
-	TrialEnding    bool `json:"trial_ending"`
-	MissedCharge   bool `json:"missed_charge"`
-	NewFinding     bool `json:"new_finding"`
-	UpcomingCharge bool `json:"upcoming_charge"`
-}
+	PriceIncrease  bool `json:"price_increase" example:"true"`   // рост цены подписки
+	TrialEnding    bool `json:"trial_ending" example:"true"`     // окончание пробного периода
+	MissedCharge   bool `json:"missed_charge" example:"true"`    // пропущенное списание
+	NewFinding     bool `json:"new_finding" example:"true"`      // новая найденная подписка
+	UpcomingCharge bool `json:"upcoming_charge" example:"false"` // скорое списание
+} // @name NotificationSettings
 
 func toSettingsDTO(s notifdomain.Settings) settingsDTO {
 	return settingsDTO{s.PriceIncrease, s.TrialEnding, s.MissedCharge, s.NewFinding, s.UpcomingCharge}
 }
 
+// @Summary Настройки push-уведомлений
+// @Description Какие типы уведомлений включены. Пока настройки не сохранялись, все типы включены.
+// @Tags Notifications
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} successEnvelope{data=settingsDTO}
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /notifications/settings [get]
 func (h *notificationHandlers) getSettings(w http.ResponseWriter, r *http.Request) {
 	s, err := h.svc.GetSettings(r.Context(), principal(r).UserID)
 	if err != nil {
@@ -103,6 +140,18 @@ func (h *notificationHandlers) getSettings(w http.ResponseWriter, r *http.Reques
 	WriteData(w, r, http.StatusOK, toSettingsDTO(s))
 }
 
+// @Summary Сохранить настройки push-уведомлений
+// @Description Полная замена настроек: все пять полей обязательны (отсутствующее поле - VALIDATION_ERROR, а не false).
+// @Tags Notifications
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param body body settingsRequest true "Настройки"
+// @Success 200 {object} successEnvelope{data=settingsDTO}
+// @Failure 400 {object} errorEnvelope "VALIDATION_ERROR - некорректный JSON или ошибка валидации; в error.details поле → сообщение"
+// @Failure 401 {object} errorEnvelope "UNAUTHORIZED, TOKEN_EXPIRED, SESSION_REVOKED"
+// @Failure 500 {object} errorEnvelope "INTERNAL"
+// @Router /notifications/settings [put]
 func (h *notificationHandlers) putSettings(w http.ResponseWriter, r *http.Request) {
 	var req settingsRequest
 	if err := decodeJSON(w, r, &req, false); err != nil {
