@@ -2,20 +2,26 @@
 
 package com.example.mobile.subscriptions.data.remote.dto
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class ApiResponse<T>(
-    val data: T?,
+    val data: T? = null,
     val meta: ApiMeta? = null
 )
 
+@Serializable
 data class ApiMeta(
     val request_id: String? = null
 )
 
+@Serializable
 data class ApiErrorResponse(
     val error: ApiErrorBody,
     val meta: ApiMeta? = null
 )
 
+@Serializable
 data class ApiErrorBody(
     val code: String,
     val message: String? = null,
@@ -43,9 +49,9 @@ object ApiErrorCode {
     const val INVALID_STATE_TRANSITION = "INVALID_STATE_TRANSITION"
     const val FILE_TOO_LARGE = "FILE_TOO_LARGE"
     const val UNSUPPORTED_FILE_TYPE = "UNSUPPORTED_FILE_TYPE"
-    const val RATE_LIMITED = "RATE_LIMITED" // заголовок Retry-After в секундах
+    const val RATE_LIMITED = "RATE_LIMITED"
     const val INTERNAL = "INTERNAL"
-    const val SERVICE_BUSY = "SERVICE_BUSY" // заголовок Retry-After
+    const val SERVICE_BUSY = "SERVICE_BUSY"
 
     val RELOGIN_REQUIRED = setOf(UNAUTHORIZED, SESSION_REVOKED, SESSION_EXPIRED, INVALID_REFRESH_TOKEN)
 }

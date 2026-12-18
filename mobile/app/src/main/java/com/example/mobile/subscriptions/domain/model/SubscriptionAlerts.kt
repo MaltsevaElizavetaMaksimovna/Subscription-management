@@ -44,7 +44,7 @@ fun buildAlerts(
     val previous = subscription.previous_amount
     if (subscription.isPriceIncreased &&
         previous != null &&
-        !hasTwoChargesAtCurrentPrice(subscription, history)
+        !hasTwoChargesAtPrice(history, subscription.amount, subscription.currency)
     ) {
         alerts += SubscriptionAlert.PriceIncreased(
             previous = previous,
@@ -63,13 +63,14 @@ fun buildAlerts(
     return alerts
 }
 
-private fun hasTwoChargesAtCurrentPrice(
-    subscription: SubscriptionDTO,
-    history: List<HistoryItem>
+internal fun hasTwoChargesAtPrice(
+    history: List<HistoryItem>,
+    amount: Double,
+    currency: String
 ): Boolean {
     val lastTwo = history
-        .filter { it.source != HistorySource.CORRECTED && it.currency == subscription.currency }
+        .filter { it.source != HistorySource.CORRECTED && it.currency == currency }
         .sortedByDescending { it.chargedAt }
         .take(2)
-    return lastTwo.size == 2 && lastTwo.all { abs(it.amount - subscription.amount) < 0.005 }
+    return lastTwo.size == 2 && lastTwo.all { abs(it.amount - amount) < 0.005 }
 }

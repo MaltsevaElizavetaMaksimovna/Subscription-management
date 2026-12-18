@@ -38,6 +38,7 @@ import com.example.mobile.subscriptions.domain.model.BankCard
 import com.example.mobile.subscriptions.ui.components.Cards.AddCardSheet
 import com.example.mobile.subscriptions.ui.components.Cards.BankCardItem
 import com.example.mobile.subscriptions.ui.components.Cards.DeleteCardDialog
+import com.example.mobile.subscriptions.ui.components.Cards.LinkCardSheet
 import com.example.mobile.subscriptions.ui.components.ScreenTopBar
 import com.example.mobile.subscriptions.ui.viewmodel.CardsEvent
 import com.example.mobile.subscriptions.ui.viewmodel.CardsUiState
@@ -52,6 +53,7 @@ fun CardsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
+    val picker by viewModel.picker.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -60,6 +62,18 @@ fun CardsScreen(
             val text = when (event) {
                 is CardsEvent.ShowMessage -> event.text
                 CardsEvent.CardAdded -> context.getString(R.string.cards_added)
+                is CardsEvent.CardLinked -> {
+                    val found = event.foundSubscriptions
+                    when {
+                        found == null -> context.getString(R.string.cards_linked_pending)
+                        found == 0 -> context.getString(R.string.cards_linked_none)
+                        else -> {
+                            val subscriptions = context.resources
+                                .getQuantityString(R.plurals.subscriptions_count, found, found)
+                            context.getString(R.string.cards_linked_found, subscriptions)
+                        }
+                    }
+                }
                 is CardsEvent.CardDeleted -> {
                     val count = event.deletedSubscriptions
                     if (count > 0) {
@@ -138,6 +152,16 @@ fun CardsScreen(
             card = card,
             onConfirm = viewModel::onDeleteConfirmed,
             onDismiss = viewModel::onDeleteDismissed
+        )
+    }
+
+    picker?.let { current ->
+        LinkCardSheet(
+            state = current,
+            onCardClick = viewModel::onLinkClick,
+            onManualClick = viewModel::onManualClick,
+            onRetry = viewModel::loadAvailable,
+            onDismiss = viewModel::onPickerDismissed
         )
     }
 

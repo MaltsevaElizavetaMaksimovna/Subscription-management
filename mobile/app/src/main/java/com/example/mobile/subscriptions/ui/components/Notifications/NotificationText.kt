@@ -12,6 +12,7 @@ import com.example.mobile.subscriptions.ui.util.relativeDaysText
 import com.example.mobile.subscriptions.ui.util.shortDateText
 import com.example.mobile.subscriptions.util.formatMoney
 import java.time.temporal.ChronoUnit
+import androidx.annotation.StringRes
 
 data class NotificationTexts(
     val title: String,
@@ -20,6 +21,13 @@ data class NotificationTexts(
 
 @Composable
 fun notificationTexts(n: Notification): NotificationTexts {
+    if (n.fromPush) {
+        return NotificationTexts(
+            title = n.pushTitle ?: stringResource(fallbackTitleRes(n.type)),
+            body = n.pushBody ?: stringResource(fallbackBodyRes(n.type))
+        )
+    }
+
     fun money(value: Double?): String = value?.let { formatMoney(it, n.currency) }.orEmpty()
 
     val period = periodText(n.cadence)
@@ -98,4 +106,24 @@ private fun Cadence?.approxDays(): Int = when (this) {
     Cadence.MONTHLY -> 30
     Cadence.YEARLY -> 365
     null -> 0
+}
+
+@StringRes
+private fun fallbackTitleRes(type: NotificationType): Int = when (type) {
+    NotificationType.PRICE_INCREASED -> R.string.notif_settings_price_title
+    NotificationType.TRIAL_ENDING -> R.string.notif_settings_trial_title
+    NotificationType.MISSED_CHARGE -> R.string.notif_settings_missed_title
+    NotificationType.UPCOMING_CHARGE -> R.string.notif_settings_upcoming_title
+    NotificationType.NEW_FINDING -> R.string.notif_settings_finding_title
+    NotificationType.REFUND -> R.string.push_default_title
+}
+
+@StringRes
+private fun fallbackBodyRes(type: NotificationType): Int = when (type) {
+    NotificationType.PRICE_INCREASED -> R.string.push_fallback_price_increase
+    NotificationType.TRIAL_ENDING -> R.string.push_fallback_trial_ending
+    NotificationType.MISSED_CHARGE -> R.string.push_fallback_missed_charge
+    NotificationType.UPCOMING_CHARGE -> R.string.push_fallback_upcoming_charge
+    NotificationType.NEW_FINDING -> R.string.push_fallback_new_finding
+    NotificationType.REFUND -> R.string.push_fallback_unknown
 }

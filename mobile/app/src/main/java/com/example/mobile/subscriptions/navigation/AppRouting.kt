@@ -68,9 +68,9 @@ sealed class BottomNavItem(
     object SubscriptionList :
         BottomNavItem(R.string.nav_home, Icons.Filled.Home, HomeRoute, HomeRoute::class)
 
-    object Calendar : BottomNavItem(
-        R.string.nav_calendar, Icons.Filled.CalendarToday, CalendarRoute, CalendarRoute::class
-    )
+//    object Calendar : BottomNavItem(
+//        R.string.nav_calendar, Icons.Filled.CalendarToday, CalendarRoute, CalendarRoute::class
+//    )
 
     object AllSubscriptions : BottomNavItem(
         R.string.nav_subscriptions_list, Icons.Filled.ListAlt,
@@ -79,7 +79,7 @@ sealed class BottomNavItem(
 
     companion object {
         fun getItems(): List<BottomNavItem> {
-            return listOf(SubscriptionList, AllSubscriptions, Calendar)
+            return listOf(SubscriptionList, AllSubscriptions)
         }
     }
 }

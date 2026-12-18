@@ -2,6 +2,9 @@
 
 package com.example.mobile.subscriptions.data.remote.dto
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class DetectionRunDto(
     val run_id: String,
     val status: String,
@@ -11,6 +14,7 @@ data class DetectionRunDto(
     val error: String? = null
 )
 
+@Serializable
 data class DetectionRunRequest(
     val card_id: String? = null
 )

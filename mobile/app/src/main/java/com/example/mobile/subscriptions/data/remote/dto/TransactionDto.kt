@@ -2,6 +2,9 @@
 
 package com.example.mobile.subscriptions.data.remote.dto
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class TransactionDto(
     val id: String,
     val card_id: String,

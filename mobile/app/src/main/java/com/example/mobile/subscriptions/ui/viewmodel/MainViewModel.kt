@@ -6,6 +6,7 @@ import com.example.mobile.subscriptions.domain.error.toUserMessage
 import com.example.mobile.subscriptions.domain.model.MonthHistory
 import com.example.mobile.subscriptions.domain.model.SubscriptionDTO
 import com.example.mobile.subscriptions.domain.model.SubscriptionFilters
+import com.example.mobile.subscriptions.domain.model.SubscriptionState
 import com.example.mobile.subscriptions.domain.model.SubscriptionStatus
 import com.example.mobile.subscriptions.domain.model.buildMonthStats
 import com.example.mobile.subscriptions.domain.repository.SubscriptionRepository
@@ -75,6 +76,8 @@ class MainViewModel(
     private val historyCache = mutableMapOf<YearMonth, MonthHistory>()
     private var loadJob: Job? = null
     private var historyJob: Job? = null
+
+    private var activeIds: Set<String>? = null
 
     init {
         repository.subscriptions
@@ -151,9 +154,27 @@ class MainViewModel(
         allSubscriptions = list
         if (list == null) {
             historyCache.clear()
+            activeIds = null
             _uiState.value = MainUiState.Loading
-        } else {
-            publish()
+            return
+        }
+        val ids = list.filter { it.state == SubscriptionState.ACTIVE }.map { it.id }.toSet()
+        val changed = activeIds != null && activeIds != ids
+        activeIds = ids
+        if (changed) reloadHistory() else publish()
+    }
+
+    private fun reloadHistory() {
+        historyJob?.cancel()
+        historyJob = viewModelScope.launch {
+            try {
+                historyCache.clear()
+                fetchHistory(_selectedMonth.value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _events.tryEmit(e.toUserMessage())
+            }
         }
     }
 

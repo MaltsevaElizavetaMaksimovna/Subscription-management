@@ -15,6 +15,7 @@ import com.example.mobile.subscriptions.ui.activity.HiddenScreen
 import com.example.mobile.subscriptions.ui.activity.LoginScreen
 import com.example.mobile.subscriptions.ui.activity.MySubscriptionsScreen
 import com.example.mobile.subscriptions.ui.activity.NewSubscriptionScreen
+import com.example.mobile.subscriptions.ui.activity.NotificationSettingsScreen
 import com.example.mobile.subscriptions.ui.activity.NotificationsScreen
 import com.example.mobile.subscriptions.ui.activity.ProfileScreen
 import com.example.mobile.subscriptions.ui.activity.RegistrationScreen
@@ -155,10 +156,7 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
             onBackClick = { navController.popBackStack() },
             onCardsClick = { navController.navigate(CardsRoute) { launchSingleTop = true } },
             onNotificationsSettingsClick = {
-                Toast.makeText(
-                    context, "Экран находится на стадии разработки",
-                    Toast.LENGTH_SHORT
-                ).show()
+                navController.navigate(NotificationsSettingsRoute) { launchSingleTop = true }
             },
             onHiddenClick = { navController.navigate(HiddenRoute) { launchSingleTop = true } },
             onRulesClick = { navController.navigate(RulesRoute) { launchSingleTop = true } },
@@ -176,7 +174,11 @@ fun NavGraphBuilder.mainFlowGraph(navController: NavHostController) {
     }
     composable<CardsRoute> { CardsScreen(onBackClick = { navController.popBackStack() }) }
 
-    composable<NotificationsSettingsRoute> {}
+    composable<NotificationsSettingsRoute> {
+        NotificationSettingsScreen(
+            onBackClick = { navController.popBackStack() }
+        )
+    }
 }
 
 fun NavGraphBuilder.detailsGraph(navController: NavHostController) {
