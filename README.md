@@ -20,4 +20,74 @@
 ## Архитектура
 ### Mobile
 Приложение разрабатывалось с использованием языка программирования Kotlin, фреймворк JetpackCompose. В качестве архитектурного паттерна использовался MVVM. Блок отображения приложения фрагментирован, что заметно упрощает редактирование кода, поскольку не надо исправлять монолитный код, когда он разбит на мелкие фрагменты, из которых в итоге строится итоговое отображение. У каждого экрана есть свои задачи и логика. Вся эта часть лежит в блоках ViewModel. Они отвечают за обработку действий на экране устройства, логику отображения и вычисления внутри приложения. Для работы с данными приложения используется блок Model, представляющий собой плотное взаимодействие репозиториев системы с данными сервера. Чтобы репозиторий получил данные необходимо через сетевое взаимодействие направить запрос на сервер, получить ответ, обработать его и после этого передать его дальше, где это требовалось. За сетевое взаимодействие с сервером отвечает NetworkClient - сетевой клиент, сидящий за всеми запросами к серверу. Для его работы использовались OkHttp для взаимодействия с сервером путем отправки и получения http запросов серверу и Retrofit для упрощенного формирования запросов.
+
 ### Backend
+
+#### Как работает поиск подписок
+1. Пользователь привязывает карту (`POST /cards/{id}/link`) — автоматически запускается поиск (`POST /detection/run` для ручного запуска, прогресс — `GET /detection/status`).
+2. Детектор группирует операции по получателю, ищет регулярный интервал (неделя / месяц / год) и стабильность суммы, оценивает уверенность, прогнозирует следующую дату, находит смену цены, пробный период и пропуск списания.
+3. Находка сохраняется со статусом `pending` вместе с человекочитаемым объяснением. Повторный запуск не создаёт дубликатов (идемпотентность).
+4. Пользователь подтверждает (`confirm` → `active`), отклоняет (`reject`), скрывает (`hide`) или восстанавливает (`restore`) подписку.
+
+#### Документация API (OpenAPI)
+- Swagger UI: `http://localhost:8080/swagger/index.html` (на демо — `https://132.243.219.109/swagger/index.html`).
+- Файлы спецификации: [`backend/docs/swagger.yaml`](backend/docs/swagger.yaml), [`backend/docs/swagger.json`](backend/docs/swagger.json).
+- Базовый путь: `/api/v1`. Успешный ответ: `{"data": …}`, ошибка: `{"error": {"code", "message", "details"}}`, сообщения об ошибках на русском.
+- Перегенерация после изменения аннотаций (из `backend/`):
+  ```bash
+  go install github.com/swaggo/swag/cmd/swag@v1.16.6
+  swag init -g cmd/api/main.go -o docs --parseInternal
+  ```
+
+#### Развёртывание на сервере
+
+Нужен Linux-сервер (VPS) с Docker Engine и плагином Compose v2, открытыми портами 80 и 443 и TLS-сертификатом (Let's Encrypt). Мобильное приложение ходит на сервер по HTTPS.
+
+1. **Получить код**
+   ```bash
+   git clone https://github.com/MaltsevaElizavetaMaksimovna/Subscription-management app && cd app/backend
+   ```
+2. **Создать `.env`** (секретный файл, в git не коммитится — `.gitignore` его исключает):
+   ```bash
+   cp .env.example .env && chmod 600 .env
+   ```
+   Обязательно изменить:
+
+   | Переменная | Значение для сервера |
+   |---|---|
+   | `ENV` | `prod` |
+   | `SERVER_HOST` | `0.0.0.0` (иначе Nginx не достучится до контейнера) |
+   | `DB_HOST` | `postgres` (имя сервиса в compose) |
+   | `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | свои значения; пароль — длинный случайный |
+   | `AUTH_JWT_PRIVATE_KEY`, `AUTH_JWT_PUBLIC_KEYS`, `AUTH_JWT_KID` | свои ключи Ed25519 (см. выше), значения-заглушки не работают |
+   | `TRUSTED_PROXY_CIDRS` | подсеть docker-сети с Nginx, например `172.16.0.0/12` (иначе rate limit считает все запросы с одного IP — Nginx) |
+   | `AVATAR_PUBLIC_BASE_URL` | `https://<ХОСТ>/media` при `AVATAR_STORAGE=local`; для `s3` — домен CDN/бакета |
+   | `FCM_CREDENTIALS_JSON` / `FCM_CREDENTIALS_FILE` | ключ сервисного аккаунта Firebase; без него push только пишутся в лог |
+
+   Остальные переменные имеют рабочие значения по умолчанию (см. `.env.example`).
+3. **Настроить Nginx** — в `nginx.conf` заменить `server_name` и пути к сертификату `/etc/letsencrypt/live/<ХОСТ>/` на свои. При первом выпуске сертификата запустите сначала только блок на порту 80 (он отдаёт `/.well-known/acme-challenge/` из `./certbot-webroot`), получите сертификат, затем включите блок 443.
+4. **Собрать и запустить**
+   ```bash
+   docker compose config --quiet                    # проверка конфигурации
+   docker compose build api
+   docker compose up -d postgres
+   docker compose run --rm --no-deps --entrypoint /app/migrate api up   # миграции — отдельным шагом
+   docker compose up -d api nginx
+   docker compose ps
+   ```
+5. **Проверить**
+   ```bash
+   curl -i https://<ХОСТ>/api/v1/auth/me     # ожидается 401 — API отвечает
+   # Swagger UI: https://<ХОСТ>/swagger/index.html
+   docker compose logs -f api                # строка "http server started"
+   ```
+6. **Аватары на локальном диске** хранятся в `/data/media` контейнера. Чтобы они не пропадали при пересоздании контейнера, добавьте в сервис `api` в `docker-compose.yml` том (`volumes: - media_data:/data/media`, и `media_data:` в раздел `volumes`) либо используйте `AVATAR_STORAGE=s3`. Для раздачи `/media` через Nginx `location /` уже проксирует запросы в API.
+
+**Обновление версии:** `git pull && docker compose build api && docker compose run --rm --no-deps --entrypoint /app/migrate api up && docker compose up -d --no-deps --force-recreate api`.
+
+**Резервная копия БД:** `docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup.sql`.
+
+**Автодеплой (CI/CD, GitHub Actions):** `.github/workflows/backend-ci.yml` — проверка `go.mod`, gofmt, vet, golangci-lint, тесты с `-race`, проверка миграций up → down → up на PostgreSQL, сборка Docker-образа, govulncheck. `.github/workflows/backend-cd.yml` при пуше в `main` копирует `backend/` на VPS по SCP, записывает `.env` из секрета `ENV_FILE`, применяет миграции и пересоздаёт контейнеры. Нужные секреты репозитория: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_APP_PATH`, `ENV_FILE`.
+
+#### Переменные окружения
+Полный список с комментариями — в [`backend/.env.example`](backend/.env.example). Группы: `SERVER_*`, `DB_*`, `LOG_LEVEL`, `AUTH_*` (ключи и сроки жизни токенов, параметры Argon2id), `TRUSTED_PROXY_CIDRS`, `FCM_*`/`PUSH_DAILY_HOUR_UTC` (push), `AVATAR_*`/`S3_*` (аватары).
